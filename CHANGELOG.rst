@@ -1,130 +1,112 @@
 Changelog
 =========
 
-Unreleased ()
--------------
-* fix the Documentation URL, which pointed at a 404 (pyspeckle2.readthedocs.io)
-* fix the Changelog URL, which pointed at docs/CHANGELOG.rst instead of the root
-* declare MIT in pyproject.toml and CITATION.cff, matching LICENSE.txt
-* refresh release.txt: CHANGELOG.rst not CHANGELOG.txt, and a version placeholder
-* drop wheel from build-system requires; setuptools>=70.1 provides bdist_wheel
-* drop the redundant setuptools pin from the dev extra
-* bump checkout and setup-python to v7, and build with uv in every workflow
-* test on macOS and Windows as well as Linux
-* run the linters in CI through the same make lint target used locally
-* fix local_contrast_2D variance normalization (contrast was low by sqrt(kernel sum))
-* fix create_unpolarized_3D silently ignoring beta
-* correct the alpha/beta docstrings, which described the anisotropy backwards
-* replace matplotlib.cm.get_cmap, removed in matplotlib 3.11, with plt.get_cmap
-* replace Colormap.set_bad, pending deprecation, with Colormap.with_extremes
-* correct docstrings for local_contrast_2D, statistics_plot, zvalues, and tvalues
-* cite the Duncan & Kirkpatrick copula equations in box_muller/zvalues/tvalues
-* local_contrast_2D now returns only valid convolution pixels (shape change)
-* statistics_plot now normalizes the PDF so that it integrates to unity
-* local_contrast_2D_plot histograms are densities; they were labelled PDF but
-  showed raw counts
-* seed numpy before every test so CI no longer fails intermittently
-* validate pix_per_speckle and image size in create_exponential_2D/create_exponential_3D
-* support non-integer pix_per_speckle instead of raising TypeError from numpy
-* give create_exponential_3D the polarization and shape checks the 2D version had
-* _create_mask_3D now folds case, rejects unknown shapes, and checks its size
-* add create_exponential_1D, true 1D speckle with exponential irradiance
-* add create_unpolarized_1D so every dimension has both speckle forms
-* export box_muller, zvalues, and tvalues, which were unreachable and undocumented
-* split the correlated-sequence material into a new 0-Basics notebook
-* rewrite the 1D notebook around fully and partially developed speckle
-* reorganize the 2D notebook: apertures first, then fully and partially
-  developed speckle, then local contrast
-* fix 2D notebook headings that named the wrong pix_per_speckle
-* stop calling correlated Gaussian noise "speckle" in the notebooks; the old
-  text claimed speckle is Gaussian distributed, when it is exponential
-* add create_phase_screen_1D and create_phase_screen_2D for partially
-  developed speckle: correlated Gaussian phase, gaussian or exponential ACF
-* add local_contrast_1D and local_contrast_3D
-* add local_contrast_1D_plot, plotting points where the 2D version has images
-* add statistics_plot_1D and rename statistics_plot to statistics_plot_2D (breaking)
-* local_contrast now uses the unbiased variance, as the SimSpeckle original
-  does; it was low by sqrt(Nk/(Nk-1)), or 12% for a five-sample window
-* add create_boiling_speckle, a translation of SimSpeckle focal_plane_boil.m:
-  a decorrelating sequence returned with its theoretical correlation
-* add a boiling speckle section to the 2D notebook
-* add create_from_aperture, a translation of SimSpeckle modulated_speckle.m:
-  speckle from any pupil, not just the named shapes.  Two separated openings
-  give speckle crossed by Young's fringes of period N/d
-* add an arbitrary aperture section to the 2D notebook
-* add create_oct_speckle, a translation of SimSpeckle OCT_speckle3.m: a B-scan
-  whose contrast falls from 1 to 1/sqrt(2) with depth while the mean irradiance
-  decays as exp(-mu_eff z).  The original blends the surface pattern against an
-  already unpolarized one, so three patterns contribute at intermediate depth
-  and its contrast dips to 1/sqrt(3) before climbing back; blending two
-  patterns falls monotonically, as its own comments describe
-* add an OCT speckle section to the 2D notebook
-* autocorrelation now works in one, two, or three dimensions and returns the
-  non-negative lags, so the result keeps the shape of its argument
-* fix local_contrast for integer images: squaring a uint8 array wrapped and the
-  local contrast came out zero everywhere
-* test speckle contrast in every dimension: K=1 polarized, K=1/sqrt(2) unpolarized
-* cover the plotting routines and mask branches, reaching 100% test coverage
-* force the Agg backend and close figures between tests
-* local_contrast_2D now shares one N-dimensional implementation with them
-* replace create_exponential_1D/2D/3D with a single create_exponential taking a
-  numpy-style shape, like np.ones (breaking)
-* likewise create_unpolarized_1D/2D/3D become create_unpolarized (breaking)
-* the aperture argument is now called `aperture`, freeing `shape` for the
-  array shape (breaking)
-* reject arguments that do not apply: alpha/aperture need 2D, beta needs 3D
-* non-square shapes now work, e.g. create_exponential((100, 200), 2)
-* the aperture masks moved to core as pyspeckle.core._create_mask*
-* replace create_phase_screen_1D/2D with create_phase_screen taking a shape,
-  which also makes 3D screens available (breaking)
-* its autocorrelation argument is now `correlation`, freeing `shape` (breaking)
-* replace local_contrast_1D/2D/3D with one local_contrast; it never needed a
-  dimension because it infers one from the arrays (breaking)
-* merge statistics_plot_1D/2D into statistics_plot and local_contrast_1D/2D_plot
-  into local_contrast_plot, both inferring dimensionality from the input
-  (breaking)
-* overlay the theoretical irradiance PDF on every generated-speckle plot in the
-  notebooks: exponential when polarized, gamma-2 when not
-* reorganize into core.py (generation and analysis), plots.py, and noise.py;
-  speckle_1D.py, speckle_2D.py, and speckle_3D.py are gone
-* replace create_exp_corr_1D and create_gaussian_corr_1D with create_correlated,
-  which works in one, two, or three dimensions (breaking)
-* create_phase_screen is now the zero-mean case of create_correlated and moved
-  to noise.py
-* define cl as the lag where the autocorrelation reaches 1/e for both shapes;
-  create_gaussian_corr_1D documented exp(-0.5(x/cl)^2) but produced
-  exp(-(x/cl)^2), and create_phase_screen used the other convention
-* fix the gaussian autocorrelation curve in the basics notebook, which plotted
-  the documented shape rather than the one the code produces
-* rename create_gaussian_1D to create_gaussian_corr_1D (breaking)
-* rename create_Rayleigh to create_unpolarized_2D (breaking)
-* rename create_Rayleigh_3D to create_unpolarized_3D (breaking)
-* split tests into test_core.py, test_noise.py, and test_plots.py, mirroring the
-  package modules
-* move the numpy seeding fixture into tests/conftest.py
-* run the whole test suite in CI instead of only tests/test_basics.py
-* rename create_exp_1D to create_exp_corr_1D (breaking)
-* rename create_Exponential to create_exponential_2D (breaking)
-* split pyspeckle.py into core.py, speckle_1D.py, speckle_2D.py, and speckle_3D.py
-* pyspeckle.pyspeckle is gone; the private mask helpers now live at
-  pyspeckle.speckle_2D and pyspeckle.speckle_3D
-* seed numpy in each notebook so re-execution reproduces identical figures
-* add update-notebooks target to reformat and re-execute notebooks in place
-* add coverage target with a terminal-only report
-* add lint target that runs ruff, black, pylint, rstcheck, and yamllint
-* add black-check target to report formatting drift
-* switch Makefile workflows to uv run with dev/docs/lite extras
-* remove venv/.ready bootstrap prerequisites from Makefile targets
-* add shared Makefile command/file-list variables for consistency
-* add RM/RMR Makefile variables and use them for cleanup commands
-* require Python >=3.10 and declare support through Python 3.14
-* test only Python 3.10 and 3.14 in GitHub Actions
-* update default docs/publish automation runtimes to Python 3.14
-* relax docs extras to Sphinx>=8.1.3 and nbsphinx>=0.9.7
-* update JupyterLite extras to jupyterlite-core/pyodide-kernel >=0.7,<0.8
-* add release dates to changelog version titles
-* restyle README badges to match miepython, adding coverage and Python versions;
-  CI publishes the coverage badge to a badges branch
+1.0.0 (unreleased)
+------------------
+
+1.0 rebuilds the API around one set of functions that take a numpy-style shape,
+so the same call makes 1D, 2D, or 3D speckle.  Every public name from 0.6.1
+except ``autocorrelation``, ``statistics_plot``, and ``slice_plot`` has changed,
+and there are no backward-compatible aliases.
+
+Migrating from 0.6.1
+~~~~~~~~~~~~~~~~~~~~
+
+==========================================  ===================================================
+0.6.1                                       1.0.0
+==========================================  ===================================================
+``create_Exponential(M, pps)``              ``create_exponential((M, M), pps)``
+``create_Exponential_3D(M, pps)``           ``create_exponential((M, M, M), pps)``
+``create_Rayleigh(M, pps)``                 ``create_unpolarized((M, M), pps)``
+``create_Rayleigh_3D(M, pps)``              ``create_unpolarized((M, M, M), pps)``
+``shape="ellipse"`` (aperture keyword)      ``aperture="ellipse"``
+``create_exp_1D(M, mean, stdev, cl)``       ``create_correlated(M, mean, stdev, cl, "exponential")``
+``create_gaussian_1D(M, mean, stdev, cl)``  ``create_correlated(M, mean, stdev, cl)``
+``local_contrast_2D(x, kernel)``            ``local_contrast(x, kernel)``
+``local_contrast_2D_plot(x, kernel)``       ``local_contrast_plot(x, kernel)``
+``pyspeckle.pyspeckle``                     ``pyspeckle.core``, ``pyspeckle.noise``, ``pyspeckle.plots``
+==========================================  ===================================================
+
+Other changes that alter results:
+
+* 3D arrays are indexed ``[y, x, z]``, extending the 2D image convention, so
+  ``alpha`` stretches axis 1 in both 2D and 3D; it used to stretch axis 0 in 3D.
+  ``slice_plot`` takes its volume in the same order
+* ``local_contrast`` returns only the valid region of the correlation, so its
+  result is smaller than the pattern, and uses the unbiased variance of the
+  SimSpeckle original.  The 0.6.1 normalization was wrong
+* ``statistics_plot`` and ``local_contrast_plot`` histograms are now probability
+  densities that integrate to one; they were labelled PDF but showed raw counts
+* ``cl`` is the lag where the autocorrelation reaches 1/e for both correlation
+  shapes.  ``create_gaussian_1D`` documented exp(-0.5(x/cl)^2) but produced
+  exp(-(x/cl)^2), which is what ``create_correlated`` produces now
+* arguments that do not apply are rejected rather than ignored: ``alpha`` and
+  ``aperture`` need 2D or 3D, and ``beta`` needs 3D
+
+New
+~~~
+
+* ``create_exponential`` and ``create_unpolarized`` work in 1D, 2D, and 3D, and
+  accept non-square shapes such as ``(100, 200)`` and non-integer
+  ``pix_per_speckle``
+* ``create_from_aperture``, from SimSpeckle ``modulated_speckle.m``: speckle
+  from any pupil.  Two separated openings give speckle crossed by Young's fringes
+* ``create_boiling_speckle``, from SimSpeckle ``focal_plane_boil.m``: a
+  decorrelating sequence returned with its theoretical correlation
+* ``create_oct_speckle``, from SimSpeckle ``OCT_speckle3.m``: a B-scan whose
+  contrast falls from 1 to 1/sqrt(2) with depth while the mean irradiance decays
+  as exp(-mu_eff z).  The original's contrast dips to 1/sqrt(3) and climbs back,
+  because it blends three patterns; this blends two and falls monotonically
+* ``create_correlated`` makes correlated Gaussian fields in 1D, 2D, or 3D, and
+  ``create_phase_screen`` is its zero-mean case for partially developed speckle
+* ``local_contrast`` and ``autocorrelation`` work in any dimension
+* ``statistics_plot`` and ``local_contrast_plot`` accept 1D traces as well as
+  images
+* ``box_muller``, ``zvalues``, and ``tvalues`` are exported and documented
+
+Fixes
+~~~~~
+
+* ``create_Rayleigh_3D`` silently ignored ``beta``
+* the ``alpha`` and ``beta`` docstrings described the anisotropy backwards
+* ``local_contrast`` came out zero everywhere for integer images, because
+  squaring a uint8 array wrapped around
+* ``slice_plot`` axis labels did not match the slices drawn, and it now rejects
+  anything that is not a volume
+* validate ``pix_per_speckle``, ``polarization``, and the array size in every
+  generator, and reject unknown aperture names regardless of case
+* replace ``matplotlib.cm.get_cmap``, removed in matplotlib 3.11, and
+  ``Colormap.set_bad``, pending deprecation
+
+Documentation
+~~~~~~~~~~~~~
+
+* notebooks reorganized: a new 0-Basics notebook for correlated sequences, a 1D
+  notebook on fully and partially developed speckle, and 2D sections on
+  apertures, boiling, arbitrary pupils, and OCT
+* every generated-speckle plot overlays the theoretical PDF: exponential when
+  polarized, gamma-2 when not
+* the notebooks no longer call correlated Gaussian noise "speckle", which is
+  exponentially distributed
+* the notebooks seed numpy, so rebuilding them reproduces identical figures
+* docstrings corrected throughout, citing the Duncan & Kirkpatrick equations for
+  the copula functions
+* README badges restyled to match miepython, with coverage and Python versions
+
+Packaging and testing
+~~~~~~~~~~~~~~~~~~~~~
+
+* require Python >=3.11 (it was >=3.9) and support through Python 3.15
+* declare the MIT license in ``pyproject.toml`` and ``CITATION.cff``; 0.6.1
+  shipped to PyPI labelled BSD-3-Clause
+* fix the Documentation URL (pyspeckle.readthedocs.io is a 404; the docs are at
+  pyspeckle2.readthedocs.io) and the Changelog URL
+* CI tests Linux, macOS, and Windows on Python 3.11 and 3.15, runs ``make lint``,
+  publishes a coverage badge, and installs everything through uv
+* the test suite reaches 100% coverage and seeds numpy before every test
+* ``make test`` and ``make rcheck`` now fail when a test fails
+* the Makefile runs through ``uv run`` and gains ``lint``, ``coverage``, and
+  ``update-notebooks`` targets
 
 0.6.1 (2026-01-05)
 ------------------

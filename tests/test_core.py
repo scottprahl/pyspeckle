@@ -216,11 +216,31 @@ def test_create_unpolarized_uses_beta():
         """Lag at which the autocorrelation first falls below one half."""
         return np.argmax(pyspeckle.autocorrelation(line.astype(float)) < 0.5)
 
-    x_width = np.mean([half_width(speckle[:, j, k]) for j in range(0, M, 4) for k in range(0, M, 4)])
+    # axis 1 is x and axis 2 is z
+    x_width = np.mean([half_width(speckle[i, :, k]) for i in range(0, M, 4) for k in range(0, M, 4)])
     z_width = np.mean([half_width(speckle[i, j, :]) for i in range(0, M, 4) for j in range(0, M, 4)])
 
     # beta>1 stretches the speckle along x; dropping beta leaves it isotropic
     assert x_width / z_width > 1.4
+
+
+def test_alpha_stretches_the_same_axis_in_2D_and_3D():
+    """alpha>1 widens the speckle along x, which is axis 1 in both 2D and 3D."""
+
+    def half_width(line):
+        """Lag at which the autocorrelation first falls below one half."""
+        return np.argmax(pyspeckle.autocorrelation(line.astype(float)) < 0.5)
+
+    image = pyspeckle.create_exponential((128, 128), 4, alpha=3)
+    across = np.mean([half_width(image[i, :]) for i in range(0, 128, 8)])
+    down = np.mean([half_width(image[:, j]) for j in range(0, 128, 8)])
+    assert across / down > 1.5
+
+    M = 32
+    volume = pyspeckle.create_exponential((M, M, M), 4, alpha=3)
+    across = np.mean([half_width(volume[i, :, k]) for i in range(0, M, 4) for k in range(0, M, 4)])
+    down = np.mean([half_width(volume[:, j, k]) for j in range(0, M, 4) for k in range(0, M, 4)])
+    assert across / down > 1.5
 
 
 @pytest.mark.parametrize(

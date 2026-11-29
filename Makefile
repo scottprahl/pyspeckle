@@ -84,7 +84,7 @@ venv:
 
 .PHONY: test
 test:
-	-$(RUN) pytest $(PYTEST_OPTS) $(UNIT_TESTS)
+	$(RUN) pytest $(PYTEST_OPTS) $(UNIT_TESTS)
 
 .PHONY: coverage
 coverage:

@@ -2,7 +2,7 @@ cff-version: 1.2.0
 type: software
 message: If you use this software, please cite it as below.
 title: 'pyspeckle: Tools for objective and subjective laser speckle analysis'
-version: 0.6.1
+version: 1.0.0
 doi: 10.5281/zenodo.8311677
 date-released: '2026-01-05'
 url: https://doi.org/10.5281/zenodo.8311677
@@ -30,7 +30,7 @@ preferred-citation:
   type: software
   title: 'pyspeckle: Tools for objective and subjective laser speckle analysis'
   year: 2026
-  version: 0.6.1
+  version: 1.0.0
   doi: 10.5281/zenodo.8311677
   url: https://doi.org/10.5281/zenodo.8311677
   authors:

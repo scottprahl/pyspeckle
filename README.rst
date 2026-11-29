@@ -113,7 +113,7 @@ Citation
 If you use ``pyspeckle`` in academic, instructional, or applied technical work, please cite:
 
 Prahl, S. (2026). *pyspeckle: Tools for objective and subjective laser speckle analysis*
-(Version 0.6.1) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.8311677
+(Version 1.0.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.8311677
 
 
 BibTeX
@@ -125,7 +125,7 @@ BibTeX
      author    = {Scott Prahl},
      title     = {pyspeckle: Tools for objective and subjective laser speckle analysis},
      year      = {2026},
-     version   = {0.6.1},
+     version   = {1.0.0},
      doi       = {10.5281/zenodo.8311677},
      url       = {https://github.com/scottprahl/pyspeckle},
      publisher = {Zenodo}

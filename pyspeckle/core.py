@@ -97,6 +97,9 @@ def _create_mask_3D(M, x_radius, y_radius, z_radius, shape="ellipsoid"):
     The points inside the mask will be set to True.  Three shapes
     are supported: 'cube', 'shell', or 'ellipsoid'.
 
+    The axes follow `_create_mask` and extend it: axis 0 is y, axis 1 is x,
+    and axis 2 is z, so every constant-z slice is laid out like a 2D mask.
+
     Args:
         M:        dimension of desired image
         x_radius: half the width of the ellipsoid along x (in pixels)
@@ -110,7 +113,8 @@ def _create_mask_3D(M, x_radius, y_radius, z_radius, shape="ellipsoid"):
     if M < 2 * max(x_radius, y_radius, z_radius):
         raise ValueError("Array size M must be at least twice the radius.")
 
-    X, Y, Z = np.ogrid[:M, :M, :M]
+    # y, x, z order so that a constant-z slice matches the 2D mask
+    Y, X, Z = np.ogrid[:M, :M, :M]
 
     lshape = shape.lower()
 
@@ -238,8 +242,11 @@ def create_exponential(shape, pix_per_speckle, alpha=None, beta=None, aperture=N
     * three dimensions take `alpha`, `beta`, and `aperture`, one of
       'ellipsoid', 'cube', or 'shell'
 
-    `alpha` is the ratio of x speckle size to y, and `beta` the ratio of x to
-    z, so values above one stretch the speckle along x.  `polarization=0` sums
+    The axes follow the image convention: axis 0 is y (rows), axis 1 is x
+    (columns), and axis 2 is z, so each `pattern[:, :, k]` is laid out like a
+    2D pattern.  `alpha` is the ratio of x speckle size to y, and `beta` the
+    ratio of x to z, so values above one stretch the speckle along x, which is
+    horizontal when shown with `imshow`.  `polarization=0` sums
     two independent patterns to give unpolarized speckle with contrast
     1/sqrt(2).
 

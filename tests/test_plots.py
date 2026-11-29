@@ -175,6 +175,23 @@ def test_slice_plot_without_sqrt_or_initialize():
     assert axes[0].get_images()[0].get_array().max() <= 1.0
 
 
+def test_slice_plot_orients_each_slice():
+    """Volumes are [y, x, z]; x runs across the Z and Y panels and y across the X panel."""
+    ny, nx, nz = 4, 5, 6
+    data = np.arange(ny * nx * nz, dtype=float).reshape(ny, nx, nz)
+    pyspeckle.slice_plot(data, 2, 1, 3, show_sqrt=False)
+    zpanel, ypanel, xpanel = (ax.get_images()[0].get_array() for ax in plt.gcf().get_axes()[:3])
+    assert np.array_equal(zpanel, data[:, :, 3])  # rows y, columns x
+    assert np.array_equal(ypanel, data[1, :, :].T)  # rows z, columns x
+    assert np.array_equal(xpanel, data[:, 2, :].T)  # rows z, columns y
+
+
+def test_slice_plot_rejects_an_image():
+    """slice_plot needs a volume."""
+    with pytest.raises(ValueError):
+        pyspeckle.slice_plot(np.ones((8, 8)), 1, 1, 1)
+
+
 def test_statistics_plot_rejects_a_volume():
     """A 3D pattern has no sensible 2x2 view; slice_plot is the one to use."""
     volume = pyspeckle.create_exponential((8, 8, 8), 2)

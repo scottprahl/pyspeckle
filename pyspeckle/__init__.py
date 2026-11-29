@@ -57,7 +57,7 @@ Correlated random numbers, the Gaussian copula of Duncan & Kirkpatrick::
     pyspeckle.tvalues(r, N)
 """
 
-__version__ = "0.6.1"
+__version__ = "1.0.0"
 __author__ = "Scott Prahl"
 __email__ = "scott.prahl@oit.edu"
 __copyright__ = "2018-26, Scott Prahl"

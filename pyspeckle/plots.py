@@ -206,6 +206,11 @@ def slice_plot(data, x, y, z, initialize=True, show_sqrt=True):
     """
     Plot the x, y, and z slices of 3D data cube.
 
+    The axes follow the convention of `create_exponential`: axis 0 is y,
+    axis 1 is x, and axis 2 is z, so `data[y, x, z]`.  Each slice is drawn
+    with its first named axis horizontal: x across the constant-z and
+    constant-y panels, and y across the constant-x panel.
+
     Args:
         data:       3D speckle pattern to be plotted
         x: constant x slice
@@ -217,6 +222,9 @@ def slice_plot(data, x, y, z, initialize=True, show_sqrt=True):
     Returns:
         nothing
     """
+    if np.ndim(data) != 3:
+        raise ValueError("slice_plot needs a 3D volume indexed as data[y, x, z].")
+
     # with_extremes returns a new colormap, so the registered "gray" is untouched
     mymap = plt.get_cmap("gray").with_extremes(bad="blue")
 
@@ -235,7 +243,8 @@ def slice_plot(data, x, y, z, initialize=True, show_sqrt=True):
 
     plt.subplot(2, 2, 2)
     plt.gca().set_aspect("equal")
-    yy = data[:, y, :]
+    # transposed so that x runs across and z runs down
+    yy = data[y, :, :].T
     if show_sqrt:
         yy = _sqrt_matrix(yy)
     plt.imshow(yy, cmap=mymap)
@@ -245,7 +254,8 @@ def slice_plot(data, x, y, z, initialize=True, show_sqrt=True):
 
     plt.subplot(2, 2, 3)
     plt.gca().set_aspect("equal")
-    xx = data[x, :, :]
+    # transposed so that y runs across and z runs down
+    xx = data[:, x, :].T
     if show_sqrt:
         xx = _sqrt_matrix(xx)
     plt.imshow(xx, cmap=mymap)
