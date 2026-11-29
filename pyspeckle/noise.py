@@ -27,7 +27,7 @@ a small fraction of the array; a factor of 50 or more is comfortable.
 
 import numpy as np
 
-from .core import _get_rng, _normalize_shape
+from .core import _get_rng, _normalize_shape, _require_finite
 
 __all__ = (
     "create_correlated",
@@ -67,6 +67,9 @@ def create_correlated(shape, mean, stdev, cl, correlation="gaussian", rng=None):
         array with the requested shape
     """
     dims = _normalize_shape(shape)
+    _require_finite("mean", mean)
+    _require_finite("stdev", stdev)
+    _require_finite("cl", cl)
 
     if stdev < 0:
         raise ValueError("Standard deviation stdev must be non-negative.")

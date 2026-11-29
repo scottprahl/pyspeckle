@@ -8,6 +8,7 @@ throughout and the Gaussian copula utilities from Duncan & Kirkpatrick.
 """
 
 import functools
+import operator
 
 import numpy as np
 import scipy.signal
@@ -174,6 +175,16 @@ def _get_rng(rng):
     return np.random.default_rng(rng)
 
 
+def _require_finite(name, value):
+    """Reject non-finite numeric input before it reaches an FFT or allocation."""
+    try:
+        finite = np.all(np.isfinite(value))
+    except TypeError as exc:
+        raise ValueError(f"{name} must contain finite numbers.") from exc
+    if not finite:
+        raise ValueError(f"{name} must contain finite numbers.")
+
+
 def _validate_speckle(pix_per_speckle, polarization):
     """
     Check the two arguments every speckle generator shares.
@@ -185,6 +196,8 @@ def _validate_speckle(pix_per_speckle, polarization):
     Returns:
         nothing
     """
+    _require_finite("polarization", polarization)
+    _require_finite("pix_per_speckle", pix_per_speckle)
     if polarization < 0 or polarization > 1:
         raise ValueError("bad polarization. It must be 0 <= polarization <= 1.")
 
@@ -262,6 +275,8 @@ def _aperture_mask(dims, pix_per_speckle, alpha, beta, aperture):
         alpha = 1
     if beta is None:
         beta = 1
+    _require_finite("alpha", alpha)
+    _require_finite("beta", beta)
 
     # the aperture is square; the requested shape is cropped out of the result
     M = max(dims)
@@ -270,7 +285,9 @@ def _aperture_mask(dims, pix_per_speckle, alpha, beta, aperture):
     if min(radii) < 1:
         raise ValueError("shape, alpha, and beta must give radii of at least one pixel.")
 
-    L = int(pix_per_speckle * 2 * max(radii))
+    # For odd M, int(M/2) rounds the aperture width down to M-1.  Keep the
+    # transform large enough for the requested crop even at one pixel/speckle.
+    L = max(M, int(np.ceil(pix_per_speckle * 2 * max(radii))))
 
     if ndim == 1:
         # in one dimension every aperture is just a segment
@@ -294,10 +311,20 @@ def _normalize_shape(shape):
     Returns:
         tuple of dimensions
     """
-    dims = (shape,) if np.isscalar(shape) else tuple(shape)
+    try:
+        values = (shape,) if np.isscalar(shape) else tuple(shape)
+    except TypeError as exc:
+        raise ValueError("shape must be an integer or a sequence of integers.") from exc
 
-    if len(dims) not in (1, 2, 3):
+    if len(values) not in (1, 2, 3):
         raise ValueError("shape must describe 1, 2, or 3 dimensions.")
+
+    try:
+        if any(isinstance(value, (bool, np.bool_)) for value in values):
+            raise TypeError("boolean dimensions are not valid")
+        dims = tuple(operator.index(value) for value in values)
+    except TypeError as exc:
+        raise ValueError("every shape dimension must be an integer.") from exc
 
     if min(dims) < 2:
         raise ValueError("every dimension must be at least 2 pixels.")
@@ -396,6 +423,7 @@ def create_from_aperture(aperture, shape, polarization=1, rng=None):
     aperture = np.asarray(aperture)
     dims = _normalize_shape(shape)
 
+    _require_finite("polarization", polarization)
     if polarization < 0 or polarization > 1:
         raise ValueError("bad polarization. It must be 0 <= polarization <= 1.")
 
@@ -408,6 +436,7 @@ def create_from_aperture(aperture, shape, polarization=1, rng=None):
     if any(n > a for n, a in zip(dims, aperture.shape)):
         raise ValueError("the requested shape must fit inside the aperture array.")
 
+    _require_finite("aperture", aperture)
     if not np.any(aperture):
         raise ValueError("aperture is empty; nothing is illuminated.")
 
@@ -458,14 +487,17 @@ def create_boiling_speckle(shape, pix_per_speckle, frames=None, rng=None):
 
     # the pupil slides a full diameter, so the phase screen must be twice as
     # wide as the pupil
+    _require_finite("pix_per_speckle", pix_per_speckle)
     if pix_per_speckle < 2:
         raise ValueError("pix_per_speckle must be at least 2 so the pupil can slide a full diameter.")
 
     M = dims[0]
     if frames is None:
         frames = M + 1
-    if frames < 1 or frames > M + 1:
+    _require_finite("frames", frames)
+    if int(frames) != frames or frames < 1 or frames > M + 1:
         raise ValueError("frames must be between 1 and one more than the width of the pattern.")
+    frames = int(frames)
 
     L = int(pix_per_speckle * M)
 
@@ -538,6 +570,7 @@ def create_translating_speckle(
     ndim = len(dims)
     _validate_speckle(pix_per_speckle, polarization)
 
+    _require_finite("frames", frames)
     if int(frames) != frames or frames < 1:
         raise ValueError("frames must be a positive integer.")
     frames = int(frames)
@@ -549,6 +582,7 @@ def create_translating_speckle(
         step = np.asarray(shift, dtype=float)
         if step.shape != (ndim,):
             raise ValueError("shift must be a number or have one entry per dimension of shape.")
+    _require_finite("shift", step)
 
     mask = _aperture_mask(dims, pix_per_speckle, alpha, beta, aperture)
     rng = _get_rng(rng)
@@ -648,6 +682,7 @@ def create_decorrelating_speckle(shape, pix_per_speckle, correlation, alpha=None
     rho = np.atleast_1d(np.asarray(correlation, dtype=float))
     if rho.ndim != 1 or rho.size == 0:
         raise ValueError("correlation must be a non-empty sequence of numbers.")
+    _require_finite("correlation", rho)
     if np.any(rho < 0) or np.any(rho > 1):
         raise ValueError("every correlation must be between 0 and 1.")
 
@@ -734,9 +769,11 @@ def create_strained_speckle(shape, pix_per_speckle, strain, frames, rng=None):
     if ndim == 3:
         raise ValueError("strained speckle is an image-plane pattern; shape must have one or two dimensions.")
 
+    _require_finite("pix_per_speckle", pix_per_speckle)
     if pix_per_speckle < 2:
         raise ValueError("pix_per_speckle must be at least 2 for image-plane speckle.")
 
+    _require_finite("frames", frames)
     if int(frames) != frames or frames < 1:
         raise ValueError("frames must be a positive integer.")
     frames = int(frames)
@@ -748,6 +785,7 @@ def create_strained_speckle(shape, pix_per_speckle, strain, frames, rng=None):
         step = np.asarray(strain, dtype=float)
         if step.shape != (ndim,):
             raise ValueError("strain must be a number or have one entry per dimension of shape.")
+    _require_finite("strain", step)
 
     total = np.max(np.abs(step)) * (frames - 1)
     if total >= 0.5:
@@ -854,6 +892,9 @@ def create_oct_speckle(shape, pix_per_speckle, mua=2, musp=30, dz=1 / 300, rng=N
     if len(dims) != 2:
         raise ValueError("an OCT image is depth by width, so shape must have two dimensions.")
 
+    _require_finite("mua", mua)
+    _require_finite("musp", musp)
+    _require_finite("dz", dz)
     if mua < 0 or musp < 0:
         raise ValueError("mua and musp must not be negative.")
 
@@ -1036,6 +1077,12 @@ def box_muller(mu, sigma, N=1, rng=None):
     Returns:
         pairs of random numbers
     """
+    _require_finite("mu", mu)
+    _require_finite("sigma", sigma)
+    _require_finite("N", N)
+    if int(N) != N or N < 1:
+        raise ValueError("N must be a positive integer.")
+    N = int(N)
     rng = _get_rng(rng)
     # 1 - u lies in (0, 1], so the logarithm never sees zero
     x1 = 1 - rng.random(N)
@@ -1067,6 +1114,7 @@ def zvalues(r, N=1, rng=None):
     Returns:
         pairs of correlated standard normal deviates
     """
+    _require_finite("r", r)
     if not -1 <= r <= 1:
         raise ValueError("correlation coefficient r must satisfy -1 <= r <= 1.")
 

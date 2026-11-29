@@ -5,7 +5,6 @@ name: Publish to PyPI
 on:
   release:
     types: [published]
-  workflow_dispatch:
 
 jobs:
   build-and-publish:
@@ -28,6 +27,13 @@ jobs:
         uses: astral-sh/setup-uv@v9.0.0
         with:
           enable-cache: true
+
+      - name: Verify the published tag matches the package version
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python .github/scripts/check_release.py --tag "$RELEASE_TAG"
 
       # uv build writes both the sdist and the wheel to dist/
       - name: Build package

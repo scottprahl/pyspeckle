@@ -36,7 +36,7 @@ SPHINX_OPTS     := -T -E -b html -d $(DOCS_DIR)/_build/doctrees -D language=en
 
 # Line length is 120 for ruff/pylint/black (set in pyproject.toml).
 # yamllint reads no config here, so it keeps its own 80-column default.
-PYLINT_TARGETS  := $(PACKAGE)/*.py tests/*.py .github/scripts/update_citation.py
+PYLINT_TARGETS  := $(PACKAGE)/*.py tests/*.py .github/scripts/*.py
 BLACK_TARGETS   := $(PYLINT_TARGETS)
 YAML_TARGETS    := .github/workflows/citation.yaml .github/workflows/pypi.yaml .github/workflows/test.yaml
 RST_TARGETS     := README.rst CHANGELOG.rst $(DOCS_DIR)/index.rst $(DOCS_DIR)/changelog.rst
@@ -60,6 +60,7 @@ help:
 	@echo "Lint/QA"
 	@echo "  lint           - Run every linter (ruff, black, pylint, rst, yaml)"
 	@echo "  rcheck         - Distribution release checks"
+	@echo "  release-check  - Verify version and dated release metadata"
 	@echo "  black-check    - Report black formatting drift"
 	@echo "  manifest-check - Validate MANIFEST"
 	@echo "  pylint-check   - Lint python files"
@@ -96,7 +97,12 @@ note-test:
 
 .PHONY: dist
 dist:
+	@$(RMR) build dist
 	$(RUN) python -m build
+
+.PHONY: release-check
+release-check:
+	$(RUN) python .github/scripts/check_release.py
 
 
 .PHONY: html
@@ -178,6 +184,7 @@ pyroma-check:
 .PHONY: rcheck
 rcheck:
 	@echo "Running all release checks..."
+	@$(MAKE) release-check
 	@$(MAKE) realclean
 	@$(MAKE) lint
 	@$(MAKE) manifest-check

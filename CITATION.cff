@@ -4,7 +4,6 @@ message: If you use this software, please cite it as below.
 title: 'pyspeckle: Tools for objective and subjective laser speckle analysis'
 version: 1.0.0
 doi: 10.5281/zenodo.8311677
-date-released: '2026-01-05'
 url: https://doi.org/10.5281/zenodo.8311677
 repository-code: https://github.com/scottprahl/pyspeckle
 license: MIT

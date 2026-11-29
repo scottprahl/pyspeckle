@@ -90,6 +90,22 @@ def test_create_exponential_fractional_pix_per_speckle():
     assert np.max(result) <= 1.0
 
 
+@pytest.mark.parametrize("shape", [5, (5, 5), (7, 9), (5, 5, 5)])
+@pytest.mark.parametrize("pix_per_speckle", [1, 1.1])
+def test_small_odd_speckle_shapes_are_not_truncated(shape, pix_per_speckle):
+    """The transform must be large enough to return every requested sample."""
+    expected = (shape,) if isinstance(shape, int) else shape
+    assert pyspeckle.create_exponential(shape, pix_per_speckle, rng=0).shape == expected
+
+
+def test_other_generators_keep_odd_shape_at_minimum_sampling():
+    """All generators using the aperture helper preserve the requested frame shape."""
+    assert pyspeckle.create_unpolarized(5, 1, rng=0).shape == (5,)
+    assert pyspeckle.create_translating_speckle(5, 1, 1, 2, rng=0).shape == (5, 2)
+    cube, _ = pyspeckle.create_decorrelating_speckle(5, 1, [1, 0], rng=0)
+    assert cube.shape == (5, 2)
+
+
 def test_create_exponential_speckle_size():
     """Speckle size grows in proportion to pix_per_speckle."""
 
@@ -251,7 +267,11 @@ def test_alpha_stretches_the_same_axis_in_2D_and_3D():
         {"polarization": -1},
         {"polarization": 2},
         {"pix_per_speckle": 0.5},
+        {"pix_per_speckle": np.nan},
+        {"polarization": np.nan},
         {"shape": 1},
+        {"shape": 8.5},
+        {"shape": (8.5,)},
         {"alpha": 2},  # anisotropy is meaningless along a line
         {"beta": 2},
         {"aperture": "ellipse"},  # a 1D aperture is always a segment
@@ -271,6 +291,7 @@ def test_create_exponential_1D_invalid_args(kwargs):
         {"pix_per_speckle": 0.5},  # undersampled
         {"shape": (1, 1)},  # radius rounds down to zero
         {"alpha": 0.001},  # y radius rounds down to zero
+        {"alpha": np.nan},
         {"beta": 2},  # there is no third axis in 2D
         {"aperture": "banana"},
     ],
@@ -289,6 +310,7 @@ def test_create_exponential_2D_invalid_args(kwargs):
         {"polarization": -5},
         {"polarization": 2},
         {"aperture": "banana"},
+        {"beta": np.inf},
         {"pix_per_speckle": 0.5},
         {"shape": (1, 1, 1)},
         {"shape": (8, 8, 8, 8)},  # four dimensions are not supported
@@ -561,8 +583,10 @@ def test_create_boiling_speckle_frames_argument():
         {"shape": (64, 64, 64)},  # three
         {"shape": (64, 32)},  # not square
         {"pix_per_speckle": 1},  # pupil cannot slide a full diameter
+        {"pix_per_speckle": np.nan},
         {"frames": 0},
         {"frames": 999},
+        {"frames": np.nan},
     ],
 )
 def test_create_boiling_speckle_invalid_args(kwargs):
@@ -627,8 +651,11 @@ def test_create_oct_speckle_without_absorption_does_not_decay():
         {"pix_per_speckle": 0},
         {"mua": -1},
         {"musp": -1},
+        {"mua": np.nan},
+        {"musp": np.inf},
         {"dz": 0},
         {"dz": -1},
+        {"dz": np.nan},
     ],
 )
 def test_create_oct_speckle_invalid_args(kwargs):
@@ -710,6 +737,8 @@ def test_create_from_aperture_polarization():
         {"shape": (512, 512)},  # bigger than the aperture array
         {"polarization": -0.5},
         {"polarization": 1.5},
+        {"polarization": np.nan},
+        {"aperture": np.full((256, 256), np.nan)},
     ],
 )
 def test_create_from_aperture_invalid_args(kwargs):
@@ -874,6 +903,8 @@ def test_create_translating_speckle_frames_keep_their_contrast(polarization, exp
         {"frames": 0},
         {"frames": 2.5},
         {"shift": (1, 2, 3)},  # three entries for a 2D shape
+        {"shift": np.nan},
+        {"frames": np.nan},
         {"beta": 2},  # beta needs a volume
         {"polarization": 1.5},
     ],
@@ -928,7 +959,7 @@ def test_create_decorrelating_speckle_frames_are_fully_developed():
         assert abs(np.std(frame) / np.mean(frame) - 1) < 0.1
 
 
-@pytest.mark.parametrize("correlation", [[1.2], [-0.1], [], [[1, 0.5]]])
+@pytest.mark.parametrize("correlation", [[1.2], [-0.1], [np.nan], [], [[1, 0.5]]])
 def test_create_decorrelating_speckle_invalid_correlation(correlation):
     """Correlations must be a non-empty 1D sequence of values in [0, 1]."""
     with pytest.raises(ValueError):
@@ -1005,10 +1036,13 @@ def test_create_strained_speckle_is_fully_developed(shape):
     [
         {"shape": (16, 16, 16)},  # no volumes
         {"pix_per_speckle": 1.5},
+        {"pix_per_speckle": np.nan},
         {"frames": 0},
         {"frames": 2.5},
         {"strain": (0.01, 0.01, 0.01)},
         {"strain": 0.2, "frames": 4},  # 0.6 accumulated
+        {"strain": np.nan},
+        {"frames": np.nan},
     ],
 )
 def test_create_strained_speckle_invalid_args(kwargs):

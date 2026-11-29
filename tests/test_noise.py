@@ -50,7 +50,10 @@ def test_create_correlated_higher_dimensions():
     [
         {"shape": 0},
         {"stdev": -2},
+        {"stdev": np.nan},
+        {"mean": np.inf},
         {"cl": -5},
+        {"cl": np.nan},
         {"cl": 51},  # correlation longer than half the array
         {"correlation": "banana"},
         {"shape": (8, 8, 8, 8)},
@@ -136,6 +139,7 @@ def test_create_phase_screen_2D_coherent_fraction():
     "kwargs",
     [
         {"sigma": -1},
+        {"sigma": np.nan},
         {"cl": 0},
         {"cl": -5},
         {"correlation": "banana"},
