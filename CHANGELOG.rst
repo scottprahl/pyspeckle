@@ -1,8 +1,8 @@
 Changelog
 =========
 
-1.0.0 (unreleased)
-------------------
+1.0.0 (29 Nov 2026)
+-------------------
 
 1.0 rebuilds the API around one set of functions that take a numpy-style shape,
 so the same call makes 1D, 2D, or 3D speckle.  Every public name from 0.6.1
@@ -136,7 +136,7 @@ Packaging and testing
 * the Makefile runs through ``uv run`` and gains ``lint``, ``coverage``, and
   ``update-notebooks`` targets
 
-0.6.1 (2026-01-05)
+0.6.1 (5 Jan 2026)
 ------------------
 * __init__.py is only source of version
 * pyproject.toml is only source of package requirements
@@ -153,8 +153,8 @@ Packaging and testing
 * fix badges
 * release to pypi upon publishing
 
-0.6.0 (2025-11-16)
-------------------
+0.6.0 (16 Nov 2025)
+-------------------
 * jupyterlite support
 * modernize packaging
 * modernize github actions
@@ -164,11 +164,11 @@ Packaging and testing
 * add requirements-dev.txt
 * use venv for reproducibility
 
-0.5.1 (2023-09-02)
+0.5.1 (2 Sep 2023)
 ------------------
 * attempt to fix images on pypi.org
 
-0.5.0 (2023-09-02)
+0.5.0 (2 Sep 2023)
 ------------------
 * drop 'v' from version tags
 * add testing
@@ -178,41 +178,41 @@ Packaging and testing
 * create zenodo DOI
 * add github automated version updates
 
-v0.4.1 (2021-08-07)
+v0.4.1 (7 Aug 2021)
 -------------------
 * add slice_plot() for 3D speckle
 * create pure python packaging
 * include wheel file
 * package as python3 only
 
-v0.4.0 (2021-07-16)
--------------------
+v0.4.0 (16 Jul 2021)
+--------------------
 * 3D speckle generation
 * flake8 testing
 * add pypi badge
 * automate notebook testing
 
-v0.3.2 (2021-03-25)
--------------------
+v0.3.2 (25 Mar 2021)
+--------------------
 * add badges for colab and binder
 * sphinx-book-theme for docs
 * cite SPIE paper
 * improve README.rst
 
-v0.3.1 (2020-05-19)
--------------------
+v0.3.1 (19 May 2020)
+--------------------
 * improve api generation using automodapi
 
-v0.3.0 (2020-05-18)
--------------------
+v0.3.0 (18 May 2020)
+--------------------
 * use sphinx for documentation
 * implement create_gaussian_1D()
 * improve documentation
 
-v0.2.0 (2019-04-29)
--------------------
+v0.2.0 (29 Apr 2019)
+--------------------
 *  rename functions and doc files
 
-v0.1.0 (2018-05-03)
+v0.1.0 (3 May 2018)
 -------------------
 *  initial checkin

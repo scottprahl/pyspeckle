@@ -11,9 +11,7 @@
     * README.rst:
         - year in the prose citation line ("Prahl, S. (YYYY).")
         - Version in the prose citation "(Version X.Y.Z)"
-        - year in the BibTeX key "@software{<repo>_prahl_YYYY,"
-        - year field "year      = {YYYY},"
-        - version field "version   = {X.Y.Z},"
+        - key, year, and version in the software BibTeX entry only
 
 The Zenodo DOI and URL are assumed to be stable and are not modified.
 """
@@ -152,30 +150,27 @@ def main() -> None:
             text,
         )
 
-        # 3. BibTeX key:
-        #    @software{ofiber_prahl_2025,
-        # Make this generic over the repo name: "<whatever>_prahl_YYYY"
-        text = re.sub(
-            r"(@software\{[A-Za-z0-9_]+_prahl_)(\d{4})(\s*,)",
-            lambda m: f"{m.group(1)}{year}{m.group(3)}",
-            text,
-        )
+        # Update only the software entry; the algorithms paper has its own year.
+        def update_software_entry(match):
+            """Update one BibTeX software entry without touching other citations."""
+            entry = match.group(0)
+            entry = re.sub(
+                r"(@software\{[A-Za-z0-9_]+_prahl_)(\d{4})(\s*,)",
+                lambda m: f"{m.group(1)}{year}{m.group(3)}",
+                entry,
+            )
+            entry = re.sub(
+                r"(year\s*=\s*\{)(\d{4})(\s*\},)",
+                lambda m: f"{m.group(1)}{year}{m.group(3)}",
+                entry,
+            )
+            return re.sub(
+                r"(version\s*=\s*\{)([^}]+)(\s*\},)",
+                lambda m: f"{m.group(1)}{version}{m.group(3)}",
+                entry,
+            )
 
-        # 4. BibTeX year field:
-        #    year      = {2025},
-        text = re.sub(
-            r"(year\s*=\s*\{)(\d{4})(\s*\},)",
-            lambda m: f"{m.group(1)}{year}{m.group(3)}",
-            text,
-        )
-
-        # 5. BibTeX version field:
-        #    version   = {0.9.0},
-        text = re.sub(
-            r"(version\s*=\s*\{)([^}]+)(\s*\},)",
-            lambda m: f"{m.group(1)}{version}{m.group(3)}",
-            text,
-        )
+        text = re.sub(r"(?ms)^   @software\{.*?^   \}", update_software_entry, text)
 
         if text != original_text:
             readme_path.write_text(text, encoding="utf-8")

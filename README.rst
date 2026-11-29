@@ -140,10 +140,27 @@ Quick start
 Citation
 --------
 
-If you use ``pyspeckle`` in academic, instructional, or applied technical work, please cite:
+If you use ``pyspeckle`` in academic, instructional, or applied technical work,
+please cite the software and the original algorithms paper below.
+
+The software DOI shown here is Zenodo's **all-versions DOI**; it resolves to
+the latest archived release. To cite the exact code you used, follow that DOI,
+select your release in Zenodo's **Versions** list, and use its version-specific
+DOI in your citation and BibTeX entry.
+
+Software
+~~~~~~~~
 
 Prahl, S. (2026). *pyspeckle: Tools for objective and subjective laser speckle analysis*
 (Version 1.0.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.8311677
+
+Original algorithms
+~~~~~~~~~~~~~~~~~~~
+
+Duncan, D. D., & Kirkpatrick, S. J. (2008). Algorithms for simulation of
+speckle (laser and otherwise). In V. V. Tuchin & L. V. Wang (Eds.),
+*Complex Dynamics and Fluctuations in Biomedical Photonics V*, Proceedings of
+SPIE **6855**, 685505. https://doi.org/10.1117/12.760518
 
 
 BibTeX
@@ -159,6 +176,18 @@ BibTeX
      doi       = {10.5281/zenodo.8311677},
      url       = {https://github.com/scottprahl/pyspeckle},
      publisher = {Zenodo}
+   }
+
+   @inproceedings{duncan_kirkpatrick_2008,
+     author    = {Donald D. Duncan and Sean J. Kirkpatrick},
+     title     = {Algorithms for simulation of speckle (laser and otherwise)},
+     booktitle = {Complex Dynamics and Fluctuations in Biomedical Photonics V},
+     editor    = {Valery V. Tuchin and Lihong V. Wang},
+     volume    = {6855},
+     pages     = {685505},
+     year      = {2008},
+     publisher = {SPIE},
+     doi       = {10.1117/12.760518}
    }
 
 License
