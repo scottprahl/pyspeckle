@@ -53,8 +53,9 @@ pyspeckle
 It provides reproducible numerical implementations of physically motivated speckle models used in
 optical metrology, coherent imaging, and biomedical photonics.
 
-The methods implemented in this package are derived from Duncan & Kirkpatrick  
-*Algorithms for simulation of speckle (laser and otherwise)*, 2008).
+The methods implemented in this package are derived from Duncan and
+Kirkpatrick's *Algorithms for simulation of speckle (laser and otherwise)*
+(2008), cited below.
 The package provides:
 
 - **fully developed speckle** in one, two, or three dimensions, polarized
@@ -135,6 +136,40 @@ Quick start
 
    pyspeckle.statistics_plot(speckle)
    plt.show()
+
+
+Dynamic speckle
+---------------
+
+These generators return a sequence with frames on the last axis, so
+``sequence[:, :, k]`` is frame ``k``. A scalar shift or strain acts along the
+horizontal (x) direction.
+
+.. code-block:: python
+
+   import pyspeckle
+
+   shape = (64, 64)
+
+   # Move the same pattern half a pixel to the right per frame.
+   translated = pyspeckle.create_translating_speckle(
+       shape, 4, shift=0.5, frames=5, rng=0
+   )
+
+   # Choose each frame's intensity correlation with the reference frame.
+   wanted = [1, 0.75, 0.5, 0.25, 0]
+   decorrelated, measured = pyspeckle.create_decorrelating_speckle(
+       shape, 4, correlation=wanted, rng=0
+   )
+
+   # Add 1% horizontal strain per frame to an imaged target.
+   strained = pyspeckle.create_strained_speckle(
+       shape, 4, strain=0.01, frames=5, rng=0
+   )
+
+The `2D speckle notebook <https://github.com/scottprahl/pyspeckle/blob/main/docs/2D-Speckle.ipynb>`_
+plots each sequence and explains how translation, decorrelation, and strain
+change the pattern.
 
 
 Citation
