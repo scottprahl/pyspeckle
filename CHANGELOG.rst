@@ -123,6 +123,8 @@ Unreleased ()
 * relax docs extras to Sphinx>=8.1.3 and nbsphinx>=0.9.7
 * update JupyterLite extras to jupyterlite-core/pyodide-kernel >=0.7,<0.8
 * add release dates to changelog version titles
+* restyle README badges to match miepython, adding coverage and Python versions;
+  CI publishes the coverage badge to a badges branch
 
 0.6.1 (2026-01-05)
 ------------------

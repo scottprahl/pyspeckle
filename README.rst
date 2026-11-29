@@ -1,48 +1,53 @@
-.. |pypi-badge| image:: https://img.shields.io/pypi/v/pyspeckle?color=68CA66
-   :target: https://pypi.org/project/pyspeckle/
-   :alt: pypi
-
-.. |github-badge| image:: https://img.shields.io/github/v/tag/scottprahl/pyspeckle?label=github&color=68CA66
-   :target: https://github.com/scottprahl/pyspeckle
-   :alt: github
-
-.. |conda-badge| image:: https://img.shields.io/conda/v/conda-forge/pyspeckle?label=conda&color=68CA66
-   :target: https://anaconda.org/conda-forge/pyspeckle
-   :alt: conda-forge
-
-.. |doi-badge| image:: https://zenodo.org/badge/DOI/10.5281/zenodo.8311677.svg
-   :target: https://doi.org/10.5281/zenodo.8311677
-   :alt: doi
-
-.. |license| image:: https://img.shields.io/github/license/scottprahl/pyspeckle?color=68CA66
-   :target: https://github.com/scottprahl/pyspeckle/blob/main/LICENSE.txt
-   :alt: License
-
 .. |test-badge| image:: https://github.com/scottprahl/pyspeckle/actions/workflows/test.yaml/badge.svg
    :target: https://github.com/scottprahl/pyspeckle/actions/workflows/test.yaml
    :alt: Testing
 
-.. |docs-badge| image:: https://readthedocs.org/projects/pyspeckle2/badge?color=68CA66
-   :target: https://pyspeckle2.readthedocs.io
-   :alt: Docs
+.. |coverage-badge| image:: https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/scottprahl/pyspeckle/badges/coverage.json
+   :target: https://github.com/scottprahl/pyspeckle/actions/workflows/test.yaml
+   :alt: Coverage
 
-.. |downloads-badge| image:: https://img.shields.io/pypi/dm/pyspeckle?color=68CA66
+.. |pypi-badge| image:: https://img.shields.io/pypi/v/pyspeckle?color=4c1
+   :target: https://pypi.org/project/pyspeckle/
+   :alt: PyPI
+
+.. |pyversions-badge| image:: https://img.shields.io/pypi/pyversions/pyspeckle?color=4c1
+   :target: https://pypi.org/project/pyspeckle/
+   :alt: Python versions
+
+.. |conda-badge| image:: https://img.shields.io/conda/vn/conda-forge/pyspeckle?label=conda&color=4c1
+   :target: https://github.com/conda-forge/pyspeckle-feedstock
+   :alt: Conda
+
+.. |downloads-badge| image:: https://img.shields.io/pypi/dm/pyspeckle?color=4c1
    :target: https://pypi.org/project/pyspeckle/
    :alt: Downloads
 
-.. |lite| image:: https://img.shields.io/badge/try-JupyterLite-68CA66.svg
+.. |license-badge| image:: https://img.shields.io/github/license/scottprahl/pyspeckle?color=4c1
+   :target: https://github.com/scottprahl/pyspeckle/blob/main/LICENSE.txt
+   :alt: License
+
+.. |readthedocs-badge| image:: https://readthedocs.org/projects/pyspeckle2/badge
+   :target: https://pyspeckle2.readthedocs.io
+   :alt: Docs
+
+.. |doi-badge| image:: https://img.shields.io/badge/DOI-10.5281%2Fzenodo.8311677-4c1
+   :target: https://doi.org/10.5281/zenodo.8311677
+   :alt: DOI
+
+.. |lite-badge| image:: https://img.shields.io/badge/try-JupyterLite-4c1.svg
    :target: https://scottprahl.github.io/pyspeckle/
-   :alt: Try Online
+   :alt: Try JupyterLite
 
 
 pyspeckle
 =========
 
-|pypi-badge| |github-badge| |conda-badge| |doi-badge|
-
-|license| |test-badge| |docs-badge| |downloads-badge|
-
-|lite|
+=================  =====================================================================
+**Testing**        |test-badge| |coverage-badge|
+**Package**        |pypi-badge| |conda-badge| |pyversions-badge| |downloads-badge|
+**Documentation**  |readthedocs-badge| |doi-badge| |license-badge|
+**Explore**        |lite-badge|
+=================  =====================================================================
 
 **pyspeckle** is a Python library for generating and analyzing laser speckle fields.
 It provides reproducible numerical implementations of physically motivated speckle models used in
