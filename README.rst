@@ -54,7 +54,7 @@ It provides reproducible numerical implementations of physically motivated speck
 optical metrology, coherent imaging, and biomedical photonics.
 
 The methods implemented in this package are derived from Duncan & Kirkpatrick  
-(*Algorithms for simulation of speckle (laser and otherwise)*, Proc. SPIE 6855, 2008).
+*Algorithms for simulation of speckle (laser and otherwise)*, 2008).
 The package provides:
 
 - **fully developed speckle** in one, two, or three dimensions, polarized
