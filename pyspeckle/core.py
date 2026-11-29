@@ -23,7 +23,7 @@ __all__ = (
     "create_boiling_speckle",
     "create_translating_speckle",
     "create_decorrelating_speckle",
-    "create_strained_speckle",
+    "create_deformed_speckle",
     "create_oct_speckle",
     "autocorrelation",
     "box_muller",
@@ -712,80 +712,202 @@ def create_decorrelating_speckle(shape, pix_per_speckle, correlation, alpha=None
     return cube, measured
 
 
-def create_strained_speckle(shape, pix_per_speckle, strain, frames, defocus=0, illumination=0, na=0.1, rng=None):
+def _per_axis(name, value, ndim):
+    """Spread a scalar along x, or check that a sequence has one entry per axis."""
+    if np.ndim(value) == 0:
+        out = np.zeros(ndim)
+        out[0 if ndim == 1 else 1] = value
+    else:
+        out = np.asarray(value, dtype=float)
+        if out.shape != (ndim,):
+            raise ValueError(f"{name} must be a number or have one entry per dimension of shape.")
+    _require_finite(name, out)
+    return out
+
+
+def _strain_matrix(strain, ndim):
+    """Strain tensor in the order of `shape` from a number, normal strains, or a full matrix."""
+    if np.ndim(strain) == 2:
+        e = np.asarray(strain, dtype=float)
+        if e.shape != (ndim, ndim):
+            raise ValueError("a strain matrix must be square with one row per dimension of shape.")
+        _require_finite("strain", e)
+        if not np.allclose(e, e.T):
+            raise ValueError("a strain matrix must be symmetric; give the antisymmetric part as rotation.")
+        return e
+    return np.diag(_per_axis("strain", strain, ndim))
+
+
+def _nudft2(c, y, x, fy, fx, elements=2**22):
     """
-    Generate a sequence of image-plane speckle patterns from a straining target.
+    Evaluate sum_j c_j exp(-2 pi i (fy*y_j + fx*x_j)) on the grid fy by fx.
 
-    The target is a grid of surface cells, one per pixel, imaged at unit
-    magnification through a telecentric system with a circular pupil.  This
-    is subjective speckle, the geometry of section 3.1 of Duncan & Kirkpatrick
-    and of section 4.2 of Yamaguchi, "Speckle displacement and decorrelation
-    in the diffraction and image fields for small object deformation," Optica
-    Acta 28, 1359-1376 (1981).  In frame `k` every cell moves from `xi` to
-    `c + (1 + k*strain) * (xi - c)`, a uniform normal strain about the centre
-    `c` of the frame, and the image is formed again from the moved cells.
+    This is an exact two-dimensional non-uniform DFT, done as matrix products
+    over chunks of the points so that memory stays bounded.
 
-    Each cell holds many unresolved scatterers, so its complex reflectance is
-    circular Gaussian, and it moves as a unit.  Cells of unit amplitude and
-    random phase would not do: the point-spread function spans only about
-    `pix_per_speckle` of them along each axis, too few for the field to
-    become Gaussian, and the speckle would be partially developed, with
-    contrast 0.91 for a trace at four pixels per speckle.
+    Args:
+        c:        complex strength of each point
+        y:        axis-0 coordinate of each point
+        x:        axis-1 coordinate of each point
+        fy:       axis-0 frequencies
+        fx:       axis-1 frequencies
+        elements: largest number of entries in one chunk's transform matrix
 
-    Nothing is interpolated.  Because the strain is uniform and has no shear,
-    the transform of the displaced cells separates by axis and is evaluated
-    exactly as a non-uniform discrete Fourier transform, restricted to the
-    frequencies the pupil passes.  The cells are lit by a collimated beam
-    whose phase is evaluated where each cell has moved to, and a defocused
-    image is formed by putting the paraxial defocus phase
-    `exp(i*pi*wavelength*defocus*|f|**2)` on the pupil.  This reproduces the
-    terms of Yamaguchi's eqs. (44)-(46) for uniform normal strain:
+    Returns:
+        complex array of shape `(len(fy), len(fx))`
+    """
+    c, y, x = (np.ravel(a) for a in (c, y, x))
+    step = max(1, elements // max(len(fy), len(fx)))
+    out = np.zeros((len(fy), len(fx)), dtype=complex)
+    for start in range(0, c.size, step):
+        part = slice(start, start + step)
+        out += (_phasor_rows(fy, y[part]) * c[part]) @ _phasor_rows(fx, x[part]).T
+    return out
 
-    * In focus the speckle follows the local surface displacement
-      `k*strain*(x - c)`, his `A = -a_T/M`.
-    * Defocus adds a uniform displacement `defocus*k*strain*illumination`
-      along each axis, his `(ΔL/M) * ε * l_s`.  The sign of `defocus` is
-      that of the pupil phase above.  With normal illumination, the default,
-      defocus moves nothing.
-    * The speckle decorrelates because the pupil and the object spectrum
-      it samples move relative to each other.  The strain stretches the
-      spectrum, so in focus with normal illumination the field correlation
-      at the tracked position is `(1 + k*strain)**(-1/2)` per strained axis,
-      and the intensity correlation about `1 - k*|strain|`.  Oblique
-      illumination also shifts the spectrum across the pupil by
-      `k*strain*illumination`, compared with the pupil radius `na`, and
-      defocus adds a quadratic phase difference across the pupil.  This is
-      Yamaguchi's statement that image-field decorrelation is set by the
-      speckle displacement on the pupil compared with the aperture.
+
+def _phasor_rows(f, x):
+    """
+    Return exp(-2 pi i f_m x_j) for uniformly spaced frequencies f.
+
+    Each row is the previous one times exp(-2 pi i df x), which is several
+    times faster than evaluating the exponential everywhere and loses only
+    about one part in 1e14 over a few hundred rows.
+
+    Args:
+        f: uniformly spaced frequencies
+        x: positions
+
+    Returns:
+        complex array of shape `(len(f), len(x))`
+    """
+    first = np.exp(-2j * np.pi * f[0] * x)
+    if len(f) == 1:
+        return first[np.newaxis, :]
+    step = np.exp(-2j * np.pi * (f[1] - f[0]) * x)
+    return np.cumprod(np.vstack([first, np.broadcast_to(step, (len(f) - 1, x.size))]), axis=0)
+
+
+def create_deformed_speckle(
+    shape,
+    pix_per_speckle,
+    frames,
+    *,
+    translation=0,
+    axial=0,
+    strain=0,
+    rotation=0,
+    tilt=0,
+    displacement=None,
+    defocus=0,
+    illumination=0,
+    source=None,
+    exact_source=False,
+    na=0.1,
+    magnification=1,
+    pupil_distance=np.inf,
+    rng=None,
+):
+    """
+    Generate a sequence of image-plane speckle patterns from a deforming target.
+
+    This is subjective speckle, the geometry of section 3.1 of Duncan &
+    Kirkpatrick and of section 4 of Yamaguchi, "Speckle displacement and
+    decorrelation in the diffraction and image fields for small object
+    deformation," Optica Acta 28, 1359-1376 (1981).  The target is a grid of
+    surface cells, each holding many unresolved scatterers, so its complex
+    reflectance is circular Gaussian, and each moves as a unit.  In every frame
+    the cells are moved, lit, and imaged again.  Nothing is interpolated: the
+    field leaving the moved cells is transformed exactly as a non-uniform
+    discrete Fourier transform, restricted to the frequencies the pupil
+    passes.
+
+    **Deformation.**  Frame `k` displaces the cell at `r`, measured from the
+    centre of the frame in the plane of the target, by
+
+        a(r) = R(k*rotation) (I + k*E) r - r + k*translation,
+        a_z(r) = k*(axial + tilt . r),
+
+    plus whatever `displacement(k, *r)` returns.  The homogeneous part is the
+    translation, strain, and rotation of Yamaguchi's eqs. (18) and (19);
+    `displacement` lets any field be added, including ones that are not
+    homogeneous.  `a_z` is toward the lens.
+
+    **Illumination.**  The light is collimated with direction sines
+    `illumination`, or comes from a point `source`.  Its phase is evaluated
+    where each cell has moved to.  For a point source the path is expanded to
+    second order about the centre of the frame unless `exact_source` is set.
+
+    **Imaging.**  A circular pupil of numerical aperture `na`, telecentric
+    unless `pupil_distance` is finite, in which case the object-side phase
+    `exp(i*k*|r|**2/(2*L0))` of Yamaguchi's eq. (30) is applied.  `defocus` is
+    the distance in object space from the surface to the plane imaged onto
+    the camera, positive away from the lens, and enters as the paraxial pupil
+    phase `exp(i*pi*wavelength*defocus*|f|**2)`.  A uniform `axial` motion
+    changes this defocus exactly.  The out-of-plane motion from `tilt` or
+    from `displacement` enters through the phase it adds to each cell, which
+    drops its `|f|**2` term; that is accurate while it stays well inside the
+    depth of focus, `2 * pix_per_speckle / (|magnification| * na)` object
+    pixels.
+
+    **What to expect.**  For a telecentric system the speckle near `r`
+    moves, in object pixels, by
+
+        u(r) = a(r) + defocus * grad[(l_s(r) + z) . a(r)],
+
+    where `l_s(r)` is the unit vector toward the source.  This is Yamaguchi's
+    eq. (45), whose components are his eq. (46), written for an image that is
+    not inverted and with `defocus = -ΔL`.  In focus the speckle follows the
+    surface.  It also decorrelates, because the deformation moves the object
+    spectrum across the pupil: by `k*strain` relative to the pupil size for a
+    stretch, and by `(1 + l_sz)*tilt` or `strain . l_s` relative to `na` for
+    the other terms.  Defocus adds a quadratic phase difference across the
+    pupil.
+
+    Lengths are in object pixels, one image pixel divided by
+    `|magnification|`, and the cells are one object pixel apart.  The
+    wavelength in object pixels is `2 * pix_per_speckle * na /
+    |magnification|`, so `na` matters only when the optics or the deformation
+    change the phase of the cells.  A negative `magnification` inverts the
+    image.  The target is padded so that cells moving or blurring into view
+    are drawn from the same random surface rather than wrapping around.
+
+    Vector arguments follow the rule of `create_translating_speckle`: a number
+    acts along x, which is axis 0 for a trace and axis 1, horizontal in
+    `imshow`, for an image, and a tuple gives one entry per axis in the order
+    of `shape`.  A uniaxial stretch and normal strain with Poisson contraction
+    are `strain=e` and `strain=(-nu*e, e)`.  `strain` may also be a symmetric
+    matrix, for shear.  `rotation` turns +x toward +y, which is clockwise as
+    `imshow` draws it.  `tilt` is the slope `d a_z / d r` added per frame, so
+    Yamaguchi's `Omega_y` is `-tilt` along x and `Omega_x` is `tilt` along y.
+
+    The fast path transforms each axis separately.  Rotation, shear, a
+    `displacement` function, an exact source, a source off both axes, and tilt
+    with a finite `pupil_distance` mix the axes and use a direct
+    two-dimensional sum instead, which is slower but just as exact.
 
     SimSpeckle's `corr_coeff.m` is not used here.  Its deformation field is a
     constant, so it applies a uniform shift rather than a strain, and it
     shifts by interpolating the irradiance, which does not move the surface
-    and so cannot produce strain-induced decorrelation.
-
-    `strain` is the strain added per frame.  A single number stretches along
-    x, which is axis 0 for a trace and axis 1, horizontal in `imshow`, for an
-    image.  A tuple gives one strain per axis in the order of `shape`, so
-    `(-nu * e, e)` includes a Poisson contraction.  Negative values compress.
-    `illumination` follows the same rule: it is the sine of the angle of
-    incidence along x, or one direction cosine of the source per axis, and
-    together they must stay below 1.  The target is padded so that cells
-    moving or blurring into view are drawn from the same random surface
-    rather than wrapping around.
-
-    The wavelength, in pixels, follows from `2 * pix_per_speckle * na`, so
-    `na` matters only when `defocus` or `illumination` is non-zero; the depth
-    of focus is then `wavelength / na**2 = 2 * pix_per_speckle / na` pixels.
-    Defocus is paraxial, so keep `na` modest.
+    and so cannot produce deformation-induced decorrelation.
 
     Args:
         shape:           integer or 2-tuple giving the shape of each frame
-        pix_per_speckle: number of pixels per smallest in-focus speckle, at least 2
-        strain:          strain added per frame, a number or one per axis
-        frames:          number of frames; the first is unstrained
-        defocus:         distance of the observed plane from focus, in object space [pixels]
-        illumination:    direction sine of the collimated illumination, a number or one per axis
-        na:              numerical aperture of the imaging system, between 0 and 1
+        pix_per_speckle: number of image pixels per smallest in-focus speckle
+        frames:          number of frames; the deformation is k times the per-frame amounts in frame k
+        translation:     in-plane translation per frame [object pixels], a number or one per axis
+        axial:           translation toward the lens per frame [object pixels]
+        strain:          strain per frame, a number, one per axis, or a symmetric matrix
+        rotation:        in-plane rotation per frame [radians], 2D only
+        tilt:            change of surface slope per frame, a number or one per axis
+        displacement:    None, or a function `(k, *coords)` of object coordinates
+                         returning `ndim` in-plane displacements, optionally followed by `a_z`
+        defocus:         distance from the surface to the imaged plane, away from the lens [object pixels]
+        illumination:    direction sines of collimated illumination, a number or one per axis
+        source:          None, or a point source at `(*in-plane position, height)` [object pixels]
+        exact_source:    use the exact spherical wave from `source` instead of its second-order expansion
+        na:              object-side numerical aperture, between 0 and 1
+        magnification:   image size over object size; negative inverts the image
+        pupil_distance:  distance from the target to the entrance pupil [object pixels]; inf is telecentric
         rng:             None for numpy's global state, or a seed, Generator, or RandomState
 
     Returns:
@@ -793,86 +915,158 @@ def create_strained_speckle(shape, pix_per_speckle, strain, frames, defocus=0, i
     """
     dims = _normalize_shape(shape)
     ndim = len(dims)
-
     if ndim == 3:
-        raise ValueError("strained speckle is an image-plane pattern; shape must have one or two dimensions.")
-
-    _require_finite("pix_per_speckle", pix_per_speckle)
-    if pix_per_speckle < 2:
-        raise ValueError("pix_per_speckle must be at least 2 for image-plane speckle.")
+        raise ValueError("deformed speckle is an image-plane pattern; shape must have one or two dimensions.")
 
     _require_finite("frames", frames)
     if int(frames) != frames or frames < 1:
         raise ValueError("frames must be a positive integer.")
     frames = int(frames)
 
-    def per_axis(name, value):
-        """Spread a scalar along x, or check that a sequence has one entry per axis."""
-        if np.ndim(value) == 0:
-            out = np.zeros(ndim)
-            out[0 if ndim == 1 else 1] = value
-        else:
-            out = np.asarray(value, dtype=float)
-            if out.shape != (ndim,):
-                raise ValueError(f"{name} must be a number or have one entry per dimension of shape.")
-        _require_finite(name, out)
-        return out
-
-    step = per_axis("strain", strain)
-    tilt = per_axis("illumination", illumination)
-    _require_finite("defocus", defocus)
-    _require_finite("na", na)
+    for name, value in (("pix_per_speckle", pix_per_speckle), ("magnification", magnification), ("na", na)):
+        _require_finite(name, value)
+    for name, value in (("axial", axial), ("rotation", rotation), ("defocus", defocus)):
+        _require_finite(name, value)
+    if magnification == 0:
+        raise ValueError("magnification must not be zero.")
+    obj_pps = pix_per_speckle / abs(magnification)
+    if obj_pps < 2:
+        raise ValueError("pix_per_speckle / |magnification| must be at least 2 so the cells are unresolved.")
     if not 0 < na < 1:
         raise ValueError("na must be between 0 and 1.")
-    if np.sum(tilt**2) >= 1:
-        raise ValueError("illumination must have direction sines whose squares sum to less than 1.")
+    if np.isnan(pupil_distance) or pupil_distance <= 0:
+        raise ValueError("pupil_distance must be positive; use inf for a telecentric system.")
+    if ndim == 1 and rotation != 0:
+        raise ValueError("rotation needs a two-dimensional shape.")
+    if displacement is not None and not callable(displacement):
+        raise ValueError("displacement must be None or a function.")
 
-    total = np.max(np.abs(step)) * (frames - 1)
-    if total >= 0.5:
+    shift = _per_axis("translation", translation, ndim)
+    slope = _per_axis("tilt", tilt, ndim)
+    e = _strain_matrix(strain, ndim)
+    if np.max(np.abs(e)) * (frames - 1) >= 0.5:
         raise ValueError("the strain accumulated over all frames must stay below 0.5.")
 
-    wavelength = 2 * pix_per_speckle * na
+    sines = _per_axis("illumination", illumination, ndim)
+    if np.sum(sines**2) >= 1:
+        raise ValueError("illumination must have direction sines whose squares sum to less than 1.")
+    if source is not None:
+        if np.any(sines != 0):
+            raise ValueError("give either illumination or source, not both.")
+        source = np.asarray(source, dtype=float)
+        if source.shape != (ndim + 1,):
+            raise ValueError("source must have one in-plane coordinate per dimension of shape, then a height.")
+        _require_finite("source", source)
+        if source[-1] <= 0:
+            raise ValueError("the source must be above the surface, with a positive height.")
+        source_distance = np.sqrt(np.sum(source**2))
+        toward = source / source_distance  # l_s at the centre of the frame
+    else:
+        toward = np.append(sines, np.sqrt(1 - np.sum(sines**2)))
 
-    # pad so that every cell that can reach the frame, within a few speckles
-    # of its edge, comes from the surface rather than a wrapped copy; defocus
-    # widens the point-spread function to na*|defocus| on each side and
-    # moves the speckle by up to |defocus|*total*|illumination|
-    margin = 4 * pix_per_speckle + abs(defocus) * (na + total * np.max(np.abs(tilt)))
-    pads = [int(np.ceil((total * n / 2 + margin) / (1 - total))) for n in dims]
-    sizes = [n + 2 * pad for n, pad in zip(dims, pads)]
+    wavelength = 2 * obj_pps * na
+    k0 = 2 * np.pi / wavelength
+    telecentric = np.isinf(pupil_distance)
+
+    def deform(k, coords):
+        """Moved in-plane positions and out-of-plane displacement of cells at coords in frame k."""
+        if ndim == 1:
+            turn = np.eye(1)
+        else:
+            c, s = np.cos(k * rotation), np.sin(k * rotation)
+            turn = np.array([[c, s], [-s, c]])  # (y, x) order, +x toward +y
+        g = turn @ (np.eye(ndim) + k * e)
+        moved = [sum(g[i, j] * coords[j] for j in range(ndim)) + k * shift[i] for i in range(ndim)]
+        az = k * (axial + sum(slope[i] * coords[i] for i in range(ndim)))
+        if displacement is not None:
+            extra = list(displacement(k, *coords))
+            if len(extra) not in (ndim, ndim + 1):
+                raise ValueError("displacement must return one array per dimension of shape, optionally then a_z.")
+            moved = [m + np.asarray(d, dtype=float) for m, d in zip(moved, extra)]
+            if len(extra) == ndim + 1:
+                az = az + np.asarray(extra[-1], dtype=float)
+        full = coords[0].shape
+        return [np.broadcast_to(m, full) for m in moved], np.broadcast_to(az, full)
+
+    def phase(moved, az):
+        """Illumination and observation phase of each moved cell."""
+        if source is None:
+            out = -k0 * (sum(s * m for s, m in zip(sines, moved)) + toward[-1] * az)
+        elif exact_source:
+            out = k0 * np.sqrt(sum((m - p) ** 2 for m, p in zip(moved, source)) + (source[-1] - az) ** 2)
+        else:
+            along = sum(t * m for t, m in zip(toward, moved))
+            out = k0 * (-along - toward[-1] * az + (sum(m**2 for m in moved) - along**2) / (2 * source_distance))
+        out = out - k0 * az  # path to the pupil shortens by a_z
+        if not telecentric:
+            out = out + k0 * sum(m**2 for m in moved) * (1 + az / pupil_distance) / (2 * pupil_distance)
+        return out
+
+    # padding: every cell whose moved position lies within a few speckles,
+    # plus the defocus blur, of the frame must come from the surface rather
+    # than from a wrapped copy
+    half = np.array([(n / abs(magnification) - 1) / 2 for n in dims])
+    worst_defocus = max(abs(defocus + k * axial) for k in range(frames))
+    blur = 4 * obj_pps + worst_defocus * na
+    if not telecentric:
+        blur = blur + worst_defocus * np.max(half) / pupil_distance
+    reach = half + blur
+    for _ in range(3):
+        probe = np.meshgrid(*[np.linspace(-r, r, 33) for r in reach], indexing="ij")
+        drift = np.zeros(ndim)
+        for k in range(frames):
+            moved, _ = deform(k, probe)
+            drift = np.maximum(drift, [np.max(np.abs(m - p)) for m, p in zip(moved, probe)])
+        reach = half + blur + drift
+    cells = [int(round(n / abs(magnification))) for n in dims]
+    sizes = [n + 2 * int(np.ceil(r - (n - 1) / 2)) for n, r in zip(cells, reach)]
 
     # the pupil passes spatial frequencies out to na/wavelength, a radius
-    # that puts pix_per_speckle pixels across the smallest in-focus speckle
+    # that puts obj_pps object pixels across the smallest in-focus speckle
     freqs = []
     for size in sizes:
-        radius = size / (2 * pix_per_speckle)
+        radius = size / (2 * obj_pps)
         freqs.append(np.arange(-int(radius), int(radius) + 1) / size)
-    grids = np.meshgrid(*freqs, indexing="ij")
-    rho2 = sum(g**2 for g in grids)
-    pupil = (rho2 * (2 * pix_per_speckle) ** 2 <= 1) * np.exp(1j * np.pi * wavelength * defocus * rho2)
+    rho2 = sum(g**2 for g in np.meshgrid(*freqs, indexing="ij"))
+    passed = rho2 * (2 * obj_pps) ** 2 <= 1
+
+    separable = ndim == 1 or (
+        rotation == 0
+        and e[0, 1] == 0
+        and displacement is None
+        and not (source is not None and (exact_source or np.all(source[:2] != 0)))
+        and (telecentric or np.all(slope == 0))
+    )
 
     rng = _get_rng(rng)
     # circular Gaussian reflectance; its scale is irrelevant after normalizing
     surface = rng.normal(size=sizes) + 1j * rng.normal(size=sizes)
+    coords = np.meshgrid(*[np.arange(size) - (size - 1) / 2 for size in sizes], indexing="ij")
 
-    # image pixels that are kept, and the inverse transform onto them
-    inverse = [np.exp(2j * np.pi * np.outer(np.arange(pad, pad + n), f)) for n, pad, f in zip(dims, pads, freqs)]
+    # image pixels, at object coordinates q / magnification
+    inverse = [
+        np.exp(2j * np.pi * np.outer((np.arange(n) - (n - 1) / 2) / magnification, f)) for n, f in zip(dims, freqs)
+    ]
 
     cube = np.empty(dims + (frames,))
     for k in range(frames):
-        forward = []
-        for size, f, e, s in zip(sizes, freqs, step, tilt):
-            centre = (size - 1) / 2
-            moved = centre + (1 + k * e) * (np.arange(size) - centre)
-            # the illumination phase exp(-2 pi i s x / wavelength) at the moved
-            # cell offsets the frequency at which the spectrum is sampled
-            forward.append(np.exp(-2j * np.pi * np.outer(f + s / wavelength, moved)))
+        moved, az = deform(k, coords)
+        weight = phase(moved, az)
+        if not telecentric:  # the observation direction scales with 1/(L0 - a_z)
+            moved = [m * (1 + az / pupil_distance) for m in moved]
+        pupil = passed * np.exp(1j * np.pi * wavelength * (defocus + k * axial) * rho2)
 
         if ndim == 1:
-            spectrum = forward[0] @ surface
-            field = inverse[0] @ (pupil * spectrum)
+            forward = np.exp(-2j * np.pi * np.outer(freqs[0], moved[0]) + 1j * weight)
+            field = inverse[0] @ (pupil * (forward @ surface))
         else:
-            spectrum = forward[0] @ surface @ forward[1].T
+            if separable:
+                # every term splits by axis, so the two transforms do too
+                fy = np.exp(-2j * np.pi * np.outer(freqs[0], moved[0][:, 0]) + 1j * (weight[:, 0] - weight[0, 0]))
+                fx = np.exp(-2j * np.pi * np.outer(freqs[1], moved[1][0, :]) + 1j * weight[0, :])
+                spectrum = fy @ surface @ fx.T
+            else:
+                spectrum = _nudft2(surface * np.exp(1j * weight), moved[0], moved[1], freqs[0], freqs[1])
             field = inverse[0] @ (pupil * spectrum) @ inverse[1].T
         cube[..., k] = abs(field) ** 2
 

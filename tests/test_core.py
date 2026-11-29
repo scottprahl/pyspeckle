@@ -765,7 +765,7 @@ def test_local_contrast_rejects_a_single_sample_kernel():
         lambda rng: pyspeckle.create_boiling_speckle((16, 16), 2, frames=3, rng=rng)[0],
         lambda rng: pyspeckle.create_translating_speckle((16, 16), 2, 0.5, 3, rng=rng),
         lambda rng: pyspeckle.create_decorrelating_speckle((16, 16), 2, [1, 0.5], rng=rng)[0],
-        lambda rng: pyspeckle.create_strained_speckle((16, 16), 2, 0.01, 2, rng=rng),
+        lambda rng: pyspeckle.create_deformed_speckle((16, 16), 2, 2, strain=0.01, rng=rng),
         lambda rng: pyspeckle.create_oct_speckle((16, 16), 2, rng=rng)[0],
         lambda rng: np.concatenate(pyspeckle.box_muller(0, 1, 10, rng=rng)),
         lambda rng: np.concatenate(pyspeckle.zvalues(0.5, 10, rng=rng)),
@@ -973,20 +973,53 @@ def _shift_between(a, b, x0, half=64, search=40):
     return int(np.argmax(scores)) - search, max(scores)
 
 
-def test_create_strained_speckle_shape_scale_and_reference():
-    """Frames sit on a new last axis, the cube peaks at one, and zero strain changes nothing."""
-    cube = pyspeckle.create_strained_speckle((48, 64), 2, 0.01, 3)
+def _shift_2d(a, b, y0, x0, half=20, search=10):
+    """Sub-pixel (dy, dx) that best aligns a block of b with the block of a centred at (y0, x0)."""
+    ref = a[y0 - half : y0 + half, x0 - half : x0 + half].ravel()
+    lags = range(-search, search + 1)
+    r = np.array(
+        [
+            [
+                np.corrcoef(ref, b[y0 - half + dy : y0 + half + dy, x0 - half + dx : x0 + half + dx].ravel())[0, 1]
+                for dx in lags
+            ]
+            for dy in lags
+        ]
+    )
+    i, j = divmod(int(np.argmax(r)), r.shape[1])
+
+    def vertex(v):
+        return 0.5 * (v[0] - v[2]) / (v[0] - 2 * v[1] + v[2]) if len(v) == 3 else 0
+
+    return np.array([i - search + vertex(r[i - 1 : i + 2, j]), j - search + vertex(r[i, j - 1 : j + 2])])
+
+
+def _yamaguchi_shift(r, defocus, displacement, toward):
+    """Eq. (45) without inversion: u = a + defocus * grad[(l_s + z) . a], in (y, x) order."""
+
+    def m_dot_a(p):
+        ay, ax, az = displacement(p)
+        ly, lx, lz = toward(p)
+        return ly * ay + lx * ax + (lz + 1) * az
+
+    grad = [(m_dot_a(r + h) - m_dot_a(r - h)) / 2 for h in (np.array([1.0, 0]), np.array([0, 1.0]))]
+    return np.array(displacement(r)[:2]) + defocus * np.array(grad)
+
+
+def test_create_deformed_speckle_shape_scale_and_reference():
+    """Frames sit on a new last axis, the cube peaks at one, and no deformation changes nothing."""
+    cube = pyspeckle.create_deformed_speckle((48, 64), 2, 3, strain=0.01)
     assert cube.shape == (48, 64, 3)
     assert np.max(cube) == pytest.approx(1)
-    still = pyspeckle.create_strained_speckle(256, 2, 0, 3)
+    still = pyspeckle.create_deformed_speckle(256, 2, 3, defocus=500, illumination=0.3)
     assert np.allclose(still[:, 0], still[:, 2])
 
 
 @pytest.mark.parametrize("strain", [0.01, -0.01])
-def test_create_strained_speckle_follows_the_surface(strain):
+def test_create_deformed_speckle_follows_the_surface(strain):
     """Speckle at x moves by k * strain * (x - c), toward or away from the centre."""
     n, k = 2048, 3
-    trace = pyspeckle.create_strained_speckle(n, 4, strain, k + 1)
+    trace = pyspeckle.create_deformed_speckle(n, 4, k + 1, strain=strain)
     centre = (n - 1) / 2
     for x0 in (300, n - 300):
         expected = k * strain * (x0 - centre)
@@ -996,10 +1029,10 @@ def test_create_strained_speckle_follows_the_surface(strain):
         assert peak > 0.6  # the window itself stretches by 3%, so not 1
 
 
-def test_create_strained_speckle_scalar_strain_stretches_x_only():
+def test_create_deformed_speckle_scalar_strain_stretches_x_only():
     """In 2D a scalar strain moves columns far from the centre and leaves rows alone."""
     n = 256
-    cube = pyspeckle.create_strained_speckle((n, n), 4, 0.02, 3)
+    cube = pyspeckle.create_deformed_speckle((n, n), 4, 3, strain=0.02)
     centre = (n - 1) / 2
     x0 = 200
     rows = slice(100, 156)
@@ -1011,10 +1044,10 @@ def test_create_strained_speckle_scalar_strain_stretches_x_only():
     assert down == 0  # column x = 128 sits near the centre and y is unstrained
 
 
-def test_create_strained_speckle_decorrelates_with_strain():
+def test_create_deformed_speckle_decorrelates_with_strain():
     """Neighbouring cells move apart, so even the stationary centre slowly decorrelates."""
     n = 256
-    cube = pyspeckle.create_strained_speckle((n, n), 4, 0.05, 4)
+    cube = pyspeckle.create_deformed_speckle((n, n), 4, 4, strain=0.05)
     # the central columns barely move and y is unstrained, so this is decorrelation
     middle = cube[:, n // 2 - 1 : n // 2 + 1, :]
     corr = [np.corrcoef(middle[..., 0].ravel(), middle[..., k].ravel())[0, 1] for k in range(4)]
@@ -1023,18 +1056,11 @@ def test_create_strained_speckle_decorrelates_with_strain():
     assert 0.5 < corr[3] < 0.99
 
 
-def test_create_strained_speckle_defaults_are_in_focus_and_normal():
-    """Optics arguments that do nothing leave the pattern unchanged, whatever the aperture."""
-    plain = pyspeckle.create_strained_speckle((40, 48), 3, 0.01, 2, rng=5)
-    explicit = pyspeckle.create_strained_speckle((40, 48), 3, 0.01, 2, defocus=0, illumination=0, na=0.4, rng=5)
-    assert np.allclose(plain, explicit)
-
-
 @pytest.mark.parametrize("defocus", [2000, -2000])
-def test_create_strained_speckle_defocus_with_oblique_light_moves_speckle(defocus):
+def test_create_deformed_speckle_defocus_with_oblique_light_moves_speckle(defocus):
     """Yamaguchi eq. (46): defocus adds defocus * strain * illumination to the motion."""
     n, k, strain, tilt = 4096, 2, 0.005, 0.5
-    trace = pyspeckle.create_strained_speckle(n, 4, strain, k + 1, defocus=defocus, illumination=tilt)
+    trace = pyspeckle.create_deformed_speckle(n, 4, k + 1, strain=strain, defocus=defocus, illumination=tilt)
     centre = (n - 1) / 2
     x0 = 2048
     expected = k * strain * (x0 - centre) + defocus * k * strain * tilt  # about +-10 pixels
@@ -1042,11 +1068,11 @@ def test_create_strained_speckle_defocus_with_oblique_light_moves_speckle(defocu
     assert abs(found - expected) <= 3
 
 
-def test_create_strained_speckle_defocus_with_normal_light_does_not_move_speckle():
+def test_create_deformed_speckle_defocus_with_normal_light_does_not_move_speckle():
     """With normal illumination the defocus term of eq. (46) vanishes, but decorrelation grows."""
     n, k, strain = 4096, 2, 0.005
-    sharp = pyspeckle.create_strained_speckle(n, 4, strain, k + 1)
-    blurred = pyspeckle.create_strained_speckle(n, 4, strain, k + 1, defocus=2000)
+    sharp = pyspeckle.create_deformed_speckle(n, 4, k + 1, strain=strain)
+    blurred = pyspeckle.create_deformed_speckle(n, 4, k + 1, strain=strain, defocus=2000)
     x0 = 2048
     found, peak_blurred = _shift_between(blurred[:, 0], blurred[:, k], x0, half=96, search=30)
     assert abs(found) <= 2
@@ -1054,10 +1080,133 @@ def test_create_strained_speckle_defocus_with_normal_light_does_not_move_speckle
     assert peak_blurred < peak_sharp
 
 
+def test_create_deformed_speckle_general_path_matches_separable_path():
+    """A zero displacement function forces the direct 2D sum, which must agree with the per-axis one."""
+    kwargs = {
+        "strain": (0.004, 0.01),
+        "translation": (1.3, -0.7),
+        "axial": 2,
+        "defocus": 300,
+        "illumination": (0.2, 0.3),
+        "pupil_distance": 5000,
+    }
+    fast = pyspeckle.create_deformed_speckle((48, 64), 4, 3, rng=3, **kwargs)
+    slow = pyspeckle.create_deformed_speckle(
+        (48, 64), 4, 3, rng=3, displacement=lambda k, y, x: (0 * y, 0 * x), **kwargs
+    )
+    assert np.allclose(fast, slow, atol=1e-10)
+
+
+CENTRE = (128 - 1) / 2
+POINTS = [(36, 36), (36, 92), (92, 36), (92, 92)]
+
+
+def _collimated(sy, sx):
+    return lambda p: (sy, sx, np.sqrt(1 - sy**2 - sx**2))
+
+
+def _point(source):
+    def toward(p):
+        v = np.array([source[0] - p[0], source[1] - p[1], source[2]])
+        return v / np.linalg.norm(v)
+
+    return toward
+
+
+@pytest.mark.parametrize(
+    "kwargs, displacement, toward",
+    [
+        (
+            {"tilt": (0.0015, -0.001), "defocus": 2000},
+            lambda p: (0, 0, 0.0015 * p[0] - 0.001 * p[1]),
+            _collimated(0, 0),
+        ),
+        (
+            {"rotation": 0.01, "illumination": (0.5, 0.5), "defocus": -800},
+            lambda p: (
+                np.sin(0.01) * p[1] + (np.cos(0.01) - 1) * p[0],
+                (np.cos(0.01) - 1) * p[1] - np.sin(0.01) * p[0],
+                0,
+            ),
+            _collimated(0.5, 0.5),
+        ),
+        (
+            {"strain": [[0, 0.01], [0.01, 0]], "illumination": (0, 0.5), "defocus": 600},
+            lambda p: (0.01 * p[1], 0.01 * p[0], 0),
+            _collimated(0, 0.5),
+        ),
+        (
+            {"translation": (2.0, 3.0), "axial": 1.0, "source": (-1500, 1000, 3000), "defocus": 1500},
+            lambda p: (2.0, 3.0, 1.0),
+            _point((-1500, 1000, 3000)),
+        ),
+        (
+            {
+                "translation": (2.0, 3.0),
+                "axial": 1.0,
+                "source": (-1500, 1000, 3000),
+                "exact_source": True,
+                "defocus": 1500,
+            },
+            lambda p: (2.0, 3.0, 1.0),
+            _point((-1500, 1000, 3000)),
+        ),
+    ],
+    ids=["tilt", "rotation", "shear", "point-source", "exact-source"],
+)
+def test_create_deformed_speckle_moves_as_yamaguchi_eq_45(kwargs, displacement, toward):
+    """Measured speckle motion matches u = a + defocus * grad[(l_s + z) . a] across the frame."""
+    cube = pyspeckle.create_deformed_speckle((128, 128), 4, 2, rng=1, **kwargs)
+    for y0, x0 in POINTS:
+        r = np.array([y0 - CENTRE, x0 - CENTRE])
+        expected = _yamaguchi_shift(r, kwargs["defocus"], displacement, toward)
+        assert np.abs(expected).max() > 0.5  # every case moves something
+        found = _shift_2d(cube[..., 0], cube[..., 1], y0, x0)
+        assert np.all(np.abs(found - expected) < 0.5)
+
+
+def test_create_deformed_speckle_follows_an_arbitrary_displacement_field():
+    """In focus the speckle follows any smooth in-plane field, here a shear wave along y."""
+    n = 128
+
+    def wave(k, y, x):
+        return 0 * y, 3 * k * np.sin(2 * np.pi * y / n) + 0 * x
+
+    cube = pyspeckle.create_deformed_speckle((n, n), 4, 2, displacement=wave, rng=2)
+    centre = (n - 1) / 2
+    for y0 in (32, 64, 96):
+        found = _shift_2d(cube[..., 0], cube[..., 1], y0, 64, half=12)
+        assert found == pytest.approx([0, 3 * np.sin(2 * np.pi * (y0 - centre) / n)], abs=0.5)
+
+
+@pytest.mark.parametrize("magnification", [2, -2, 0.5])
+def test_create_deformed_speckle_magnification_scales_and_inverts(magnification):
+    """A translation of t object pixels moves the image by magnification * t pixels."""
+    cube = pyspeckle.create_deformed_speckle((128, 128), 4, 2, translation=(2, 4), magnification=magnification, rng=4)
+    found = _shift_2d(cube[..., 0], cube[..., 1], 64, 64)
+    assert found == pytest.approx([2 * magnification, 4 * magnification], abs=0.3)
+
+
+def test_create_deformed_speckle_axial_motion_magnifies_without_telecentricity():
+    """With the pupil a distance L0 away, moving the target a_z toward it moves speckle by a_z r / L0.
+
+    Yamaguchi's eq. (40) has 2 a_z r / L0.  Expanding the path to the pupil
+    exactly, the only term coupling a_z to position is the change of
+    magnification 1 + a_z / L0, which is also what the chief ray gives.
+    """
+    n, distance, axial = 256, 1000, 8.0
+    centre = (n - 1) / 2
+    cube = pyspeckle.create_deformed_speckle((n, n), 4, 2, axial=axial, pupil_distance=distance, rng=5)
+    for y0, x0 in [(40, 40), (40, 215), (215, 40), (215, 215)]:
+        r = np.array([y0 - centre, x0 - centre])
+        found = _shift_2d(cube[..., 0], cube[..., 1], y0, x0, half=24)
+        assert found == pytest.approx(axial * r / distance, abs=0.25)  # 0.7 pixels expected
+
+
 @pytest.mark.parametrize("shape", [4096, (128, 128)])
-def test_create_strained_speckle_is_fully_developed(shape):
+def test_create_deformed_speckle_is_fully_developed(shape):
     """Gaussian surface cells give unit contrast; unit phasors would not in 1D."""
-    cube = pyspeckle.create_strained_speckle(shape, 4, 0.01, 2)
+    cube = pyspeckle.create_deformed_speckle(shape, 4, 2, strain=0.01)
     frame = cube[..., 1]
     assert abs(np.std(frame) / np.mean(frame) - 1) < 0.08
 
@@ -1079,11 +1228,25 @@ def test_create_strained_speckle_is_fully_developed(shape):
         {"defocus": np.inf},
         {"illumination": (0.8, 0.8)},  # not a direction
         {"illumination": (0.1, 0.1, 0.1)},
+        {"strain": [[0, 0.01], [0.02, 0]]},  # not symmetric
+        {"strain": np.zeros((3, 3))},
+        {"translation": (1, 2, 3)},
+        {"tilt": np.nan},
+        {"axial": np.nan},
+        {"rotation": 0.01, "shape": 64},  # no rotation in 1D
+        {"magnification": 0},
+        {"magnification": 2},  # 2 / 2 = 1 object pixel per speckle
+        {"pupil_distance": 0},
+        {"source": (0, 0)},  # needs a height after the two in-plane coordinates
+        {"source": (0, 0, -100)},  # below the surface
+        {"source": (0, 0, 100), "illumination": 0.2},
+        {"displacement": 3},
+        {"displacement": lambda k, y, x: (0 * y,)},  # one component for two axes
     ],
 )
-def test_create_strained_speckle_invalid_args(kwargs):
-    """Volumes, coarse sampling, bad frame counts, large strains, and bad optics raise."""
-    args = {"shape": (32, 32), "pix_per_speckle": 2, "strain": 0.01, "frames": 3}
+def test_create_deformed_speckle_invalid_args(kwargs):
+    """Volumes, coarse sampling, bad frame counts, large strains, bad deformations, and bad optics raise."""
+    args = {"shape": (32, 32), "pix_per_speckle": 2, "frames": 3, "strain": 0.01}
     args.update(kwargs)
     with pytest.raises(ValueError):
-        pyspeckle.create_strained_speckle(**args)
+        pyspeckle.create_deformed_speckle(**args)

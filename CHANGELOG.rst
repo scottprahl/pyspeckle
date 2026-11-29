@@ -64,14 +64,15 @@ New
   section 2.3: frames with any chosen sequence of correlations to a reference.
   It inverts the exact phase-to-speckle correlation rather than the paper's
   eq. (12), which is off by up to 0.012
-* ``create_strained_speckle``: image-plane speckle from a target under uniform
-  normal strain.  The surface cells are moved and the image formed again, by an
-  exact non-uniform DFT, so the speckle follows the surface and decorrelates as
-  Yamaguchi, Optica Acta 28, 1359 (1981), describes.  SimSpeckle's
-  ``corr_coeff.m`` is not followed: its strain is a constant shift applied by
-  interpolating the irradiance.  Optional ``defocus``, ``illumination``, and
-  ``na`` give defocused images under oblique collimated light, which add the
-  speckle motion and decorrelation of Yamaguchi's eqs. (44)-(46)
+* ``create_deformed_speckle``: image-plane speckle from a deforming target,
+  following Yamaguchi, Optica Acta 28, 1359 (1981).  The target may be
+  translated, strained (including shear), rotated, tilted, or moved by any
+  displacement field; lit by collimated light or a point source; and imaged
+  in or out of focus, telecentrically or not, at any magnification.  The
+  surface cells are moved and the image formed again by an exact non-uniform
+  DFT, so the speckle moves and decorrelates as his eqs. (44)-(46) predict.
+  SimSpeckle's ``corr_coeff.m`` is not followed: its strain is a constant shift
+  applied by interpolating the irradiance
 * ``create_oct_speckle``, from SimSpeckle ``OCT_speckle3.m``: a B-scan whose
   contrast falls from 1 to 1/sqrt(2) with depth while the mean irradiance decays
   as exp(-mu_eff z).  The original's contrast dips to 1/sqrt(3) and climbs back,

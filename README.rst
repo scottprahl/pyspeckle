@@ -163,12 +163,12 @@ horizontal (x) direction.
    )
 
    # Add 1% horizontal strain per frame to an imaged target.
-   strained = pyspeckle.create_strained_speckle(
-       shape, 4, strain=0.01, frames=5, rng=0
+   strained = pyspeckle.create_deformed_speckle(
+       shape, 4, frames=5, strain=0.01, rng=0
    )
 
 The `2D speckle notebook <https://github.com/scottprahl/pyspeckle/blob/main/docs/2D-Speckle.ipynb>`_
-plots each sequence and explains how translation, decorrelation, and strain
+plots each sequence and explains how translation, decorrelation, and deformation
 change the pattern.
 
 

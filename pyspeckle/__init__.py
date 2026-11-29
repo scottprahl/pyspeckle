@@ -23,10 +23,12 @@ a chosen sequence of correlation coefficients::
     pyspeckle.create_translating_speckle(shape, pix_per_speckle, shift, frames)
     pyspeckle.create_decorrelating_speckle(shape, pix_per_speckle, correlation)
 
-A straining target imaged through a pupil, where the speckle follows the
-local surface displacement and slowly decorrelates::
+A deforming target imaged through a pupil -- translated, strained, rotated,
+tilted, or moved by any displacement field, lit by a collimated beam or a point
+source, in or out of focus -- where the speckle moves and decorrelates as
+Yamaguchi (1981) derived::
 
-    pyspeckle.create_strained_speckle(shape, pix_per_speckle, strain, frames)
+    pyspeckle.create_deformed_speckle(shape, pix_per_speckle, frames, strain=0.01)
 
 An OCT B-scan whose contrast falls from 1 to 1/sqrt(2) with depth while the
 mean irradiance decays, returned with the depth and contrast of each row::
