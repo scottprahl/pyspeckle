@@ -734,6 +734,9 @@ def test_local_contrast_rejects_a_single_sample_kernel():
         lambda rng: pyspeckle.create_unpolarized(256, 2, rng=rng),
         lambda rng: pyspeckle.create_from_aperture(np.ones((16, 16)), (16, 16), polarization=0.5, rng=rng),
         lambda rng: pyspeckle.create_boiling_speckle((16, 16), 2, frames=3, rng=rng)[0],
+        lambda rng: pyspeckle.create_translating_speckle((16, 16), 2, 0.5, 3, rng=rng),
+        lambda rng: pyspeckle.create_decorrelating_speckle((16, 16), 2, [1, 0.5], rng=rng)[0],
+        lambda rng: pyspeckle.create_strained_speckle((16, 16), 2, 0.01, 2, rng=rng),
         lambda rng: pyspeckle.create_oct_speckle((16, 16), 2, rng=rng)[0],
         lambda rng: np.concatenate(pyspeckle.box_muller(0, 1, 10, rng=rng)),
         lambda rng: np.concatenate(pyspeckle.zvalues(0.5, 10, rng=rng)),
@@ -821,3 +824,196 @@ def test_local_contrast_of_zero_region_is_nan_without_warning():
         C, K = pyspeckle.local_contrast(np.zeros((10, 10)), np.ones((3, 3)))
     assert np.all(np.isnan(C))
     assert np.isnan(K)
+
+
+def test_create_translating_speckle_shape_and_scale():
+    """Frames sit on a new last axis and the cube is scaled to a maximum of one."""
+    cube = pyspeckle.create_translating_speckle((32, 48), 2, 1, 5)
+    assert cube.shape == (32, 48, 5)
+    assert np.max(cube) == pytest.approx(1)
+
+
+def test_create_translating_speckle_moves_along_x_by_whole_pixels():
+    """A scalar shift moves the image along axis 1, exactly, by k * shift."""
+    cube = pyspeckle.create_translating_speckle((64, 64), 4, 2, 4)
+    for k in range(1, 4):
+        assert np.allclose(cube[:, 2 * k :, k], cube[:, : -2 * k, 0])
+
+
+def test_create_translating_speckle_tuple_shift_moves_each_axis():
+    """A tuple shift gives one displacement per axis, in the order of shape."""
+    cube = pyspeckle.create_translating_speckle((48, 48), 2, (3, -1), 2)
+    assert np.allclose(cube[3:, :-1, 1], cube[:-3, 1:, 0])
+
+
+def test_create_translating_speckle_subpixel_steps_add_up():
+    """Two half-pixel steps equal one whole pixel, in 1D and with polarization mixing."""
+    trace = pyspeckle.create_translating_speckle(512, 4, 0.5, 3, polarization=0)
+    assert np.allclose(trace[1:, 2], trace[:-1, 0])
+
+
+def test_create_translating_speckle_subpixel_frame_is_between_neighbours():
+    """A half-pixel frame is not a copy of either whole-pixel neighbour."""
+    trace = pyspeckle.create_translating_speckle(512, 4, 0.5, 3)
+    assert not np.allclose(trace[:, 1], trace[:, 0])
+    assert not np.allclose(trace[1:, 1], trace[:-1, 0])
+
+
+@pytest.mark.parametrize("polarization, expected", [(1, 1), (0, 1 / np.sqrt(2))])
+def test_create_translating_speckle_frames_keep_their_contrast(polarization, expected):
+    """Translation does not change the statistics of any frame."""
+    cube = pyspeckle.create_translating_speckle((128, 128), 2, 3.3, 3, polarization=polarization)
+    for k in range(3):
+        frame = cube[:, :, k]
+        assert abs(np.std(frame) / np.mean(frame) - expected) < 0.1
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"frames": 0},
+        {"frames": 2.5},
+        {"shift": (1, 2, 3)},  # three entries for a 2D shape
+        {"beta": 2},  # beta needs a volume
+        {"polarization": 1.5},
+    ],
+)
+def test_create_translating_speckle_invalid_args(kwargs):
+    """Bad frame counts, mismatched shifts, and inapplicable arguments raise."""
+    args = {"shape": (32, 32), "pix_per_speckle": 2, "shift": 1, "frames": 3}
+    args.update(kwargs)
+    with pytest.raises(ValueError):
+        pyspeckle.create_translating_speckle(**args)
+
+
+def test_copula_table_is_exact_at_the_ends_and_near_eq12():
+    """The exact relation is monotonic and close to the paper's approximation."""
+    r, rho = pyspeckle.core._copula_table()  # pylint: disable=protected-access
+    assert rho[0] == 0 and rho[-1] == 1
+    assert np.all(np.diff(rho) > 0)
+    eq12 = np.exp(-((2 * np.pi) ** 2) * (1 - r) / 6)
+    assert np.max(np.abs(rho - eq12)) < 0.02
+
+
+def test_create_decorrelating_speckle_shapes_and_reference():
+    """Starting the sequence at 1 makes the first frame the reference."""
+    cube, measured = pyspeckle.create_decorrelating_speckle((32, 40), 2, [1, 0.5, 0])
+    assert cube.shape == (32, 40, 3)
+    assert measured.shape == (3,)
+    assert measured[0] == pytest.approx(1)
+    assert np.max(cube) == pytest.approx(1)
+
+
+def test_create_decorrelating_speckle_matches_requested_correlation():
+    """Averaged over a few realizations the measured correlation is what was asked for."""
+    wanted = np.array([0.9, 0.7, 0.5, 0.3, 0.1])
+    measured = np.mean(
+        [pyspeckle.create_decorrelating_speckle((128, 128), 2, wanted, rng=seed)[1] for seed in range(6)], axis=0
+    )
+    assert np.max(np.abs(measured - wanted)) < 0.05
+
+
+def test_create_decorrelating_speckle_need_not_be_monotonic():
+    """Correlation can fall and rise again; the frames follow it."""
+    _, measured = pyspeckle.create_decorrelating_speckle((128, 128), 2, [0.2, 0.95, 0.2])
+    assert measured[1] > measured[0] + 0.4
+    assert measured[1] > measured[2] + 0.4
+
+
+def test_create_decorrelating_speckle_frames_are_fully_developed():
+    """The copula phases are still uniform, so each frame has unit contrast."""
+    cube, _ = pyspeckle.create_decorrelating_speckle((128, 128), 2, [1, 0.5, 0])
+    for k in range(3):
+        frame = cube[:, :, k]
+        assert abs(np.std(frame) / np.mean(frame) - 1) < 0.1
+
+
+@pytest.mark.parametrize("correlation", [[1.2], [-0.1], [], [[1, 0.5]]])
+def test_create_decorrelating_speckle_invalid_correlation(correlation):
+    """Correlations must be a non-empty 1D sequence of values in [0, 1]."""
+    with pytest.raises(ValueError):
+        pyspeckle.create_decorrelating_speckle((32, 32), 2, correlation)
+
+
+def _shift_between(a, b, x0, half=64, search=40):
+    """Integer lag that best aligns b with a around x0 in one dimension."""
+    ref = a[x0 - half : x0 + half]
+    scores = [np.corrcoef(ref, b[x0 - half + d : x0 + half + d])[0, 1] for d in range(-search, search + 1)]
+    return int(np.argmax(scores)) - search, max(scores)
+
+
+def test_create_strained_speckle_shape_scale_and_reference():
+    """Frames sit on a new last axis, the cube peaks at one, and zero strain changes nothing."""
+    cube = pyspeckle.create_strained_speckle((48, 64), 2, 0.01, 3)
+    assert cube.shape == (48, 64, 3)
+    assert np.max(cube) == pytest.approx(1)
+    still = pyspeckle.create_strained_speckle(256, 2, 0, 3)
+    assert np.allclose(still[:, 0], still[:, 2])
+
+
+@pytest.mark.parametrize("strain", [0.01, -0.01])
+def test_create_strained_speckle_follows_the_surface(strain):
+    """Speckle at x moves by k * strain * (x - c), toward or away from the centre."""
+    n, k = 2048, 3
+    trace = pyspeckle.create_strained_speckle(n, 4, strain, k + 1)
+    centre = (n - 1) / 2
+    for x0 in (300, n - 300):
+        expected = k * strain * (x0 - centre)
+        found, peak = _shift_between(trace[:, 0], trace[:, k], x0)
+        # one realization scatters by about 0.6 pixels around the prediction
+        assert abs(found - expected) <= 2
+        assert peak > 0.6  # the window itself stretches by 3%, so not 1
+
+
+def test_create_strained_speckle_scalar_strain_stretches_x_only():
+    """In 2D a scalar strain moves columns far from the centre and leaves rows alone."""
+    n = 256
+    cube = pyspeckle.create_strained_speckle((n, n), 4, 0.02, 3)
+    centre = (n - 1) / 2
+    x0 = 200
+    rows = slice(100, 156)
+    first = cube[rows, :, 0].mean(axis=0)
+    last = cube[rows, :, 2].mean(axis=0)
+    found, _ = _shift_between(first, last, x0, half=30, search=10)
+    assert abs(found - 2 * 0.02 * (x0 - centre)) <= 1
+    down, _ = _shift_between(cube[:, 128, 0], cube[:, 128, 2], 180, half=30, search=10)
+    assert down == 0  # column x = 128 sits near the centre and y is unstrained
+
+
+def test_create_strained_speckle_decorrelates_with_strain():
+    """Neighbouring cells move apart, so even the stationary centre slowly decorrelates."""
+    n = 256
+    cube = pyspeckle.create_strained_speckle((n, n), 4, 0.05, 4)
+    # the central columns barely move and y is unstrained, so this is decorrelation
+    middle = cube[:, n // 2 - 1 : n // 2 + 1, :]
+    corr = [np.corrcoef(middle[..., 0].ravel(), middle[..., k].ravel())[0, 1] for k in range(4)]
+    assert corr[0] == pytest.approx(1)
+    assert corr[1] > corr[2] > corr[3]
+    assert 0.5 < corr[3] < 0.99
+
+
+@pytest.mark.parametrize("shape", [4096, (128, 128)])
+def test_create_strained_speckle_is_fully_developed(shape):
+    """Gaussian surface cells give unit contrast; unit phasors would not in 1D."""
+    cube = pyspeckle.create_strained_speckle(shape, 4, 0.01, 2)
+    frame = cube[..., 1]
+    assert abs(np.std(frame) / np.mean(frame) - 1) < 0.08
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"shape": (16, 16, 16)},  # no volumes
+        {"pix_per_speckle": 1.5},
+        {"frames": 0},
+        {"frames": 2.5},
+        {"strain": (0.01, 0.01, 0.01)},
+        {"strain": 0.2, "frames": 4},  # 0.6 accumulated
+    ],
+)
+def test_create_strained_speckle_invalid_args(kwargs):
+    """Volumes, coarse sampling, bad frame counts, and large strains raise."""
+    args = {"shape": (32, 32), "pix_per_speckle": 2, "strain": 0.01, "frames": 3}
+    args.update(kwargs)
+    with pytest.raises(ValueError):
+        pyspeckle.create_strained_speckle(**args)

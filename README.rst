@@ -55,12 +55,23 @@ optical metrology, coherent imaging, and biomedical photonics.
 
 The methods implemented in this package are derived from Duncan & Kirkpatrick  
 (*Algorithms for simulation of speckle (laser and otherwise)*, Proc. SPIE 6855, 2008).
-These algorithms unify a variety of simulation approaches across:
+The package provides:
 
-- **objective speckle** (non-imaged fields),
-- **subjective speckle** (imaged fields),
-- **static speckle**, and
-- **dynamic speckle** including translation, strain, boiling, and decorrelation.
+- **fully developed speckle** in one, two, or three dimensions, polarized
+  (exponential irradiance, contrast 1) or unpolarized (gamma-2, contrast 1/√2)
+- **objective and subjective speckle**, which share one construction: the
+  aperture is the illuminated spot for objective speckle and the imaging pupil
+  for subjective speckle.  Ellipses, rectangles, and annuli are built in, and
+  any other pupil can be supplied as an array
+- **dynamic speckle**: rigid translation by any fraction of a pixel per frame,
+  uniform strain of an imaged target, decorrelation in place to a chosen sequence of correlation coefficients
+  (the Gaussian copula of Duncan & Kirkpatrick), and the boiling seen in the
+  focal plane as the target moves
+- **OCT B-scans** whose contrast and mean irradiance fall with depth
+- **correlated Gaussian fields and phase screens** for rough surfaces and
+  partially developed speckle
+- **analysis**: local contrast, autocorrelation, and plots of first- and
+  second-order statistics
 
 Scientific Context
 ------------------
@@ -105,6 +116,25 @@ Installation
 ``conda``::
 
    conda install -c conda-forge pyspeckle
+
+
+Quick start
+-----------
+
+.. code-block:: python
+
+   import matplotlib.pyplot as plt
+   import numpy as np
+   import pyspeckle
+
+   # a 256 x 256 pattern with four pixels across the smallest speckle
+   speckle = pyspeckle.create_exponential((256, 256), 4, rng=0)
+
+   # contrast over 7 x 7 windows, and of the whole pattern (close to 1)
+   local, overall = pyspeckle.local_contrast(speckle, np.ones((7, 7)))
+
+   pyspeckle.statistics_plot(speckle)
+   plt.show()
 
 
 Citation

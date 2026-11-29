@@ -16,6 +16,18 @@ returned with the correlation coefficient and its closed-form prediction::
 
     pyspeckle.create_boiling_speckle(shape, pix_per_speckle)
 
+Coordinated motion, where the whole pattern translates by any fraction of a
+pixel per frame, and uncoordinated motion, where it decorrelates in place to
+a chosen sequence of correlation coefficients::
+
+    pyspeckle.create_translating_speckle(shape, pix_per_speckle, shift, frames)
+    pyspeckle.create_decorrelating_speckle(shape, pix_per_speckle, correlation)
+
+A straining target imaged through a pupil, where the speckle follows the
+local surface displacement and slowly decorrelates::
+
+    pyspeckle.create_strained_speckle(shape, pix_per_speckle, strain, frames)
+
 An OCT B-scan whose contrast falls from 1 to 1/sqrt(2) with depth while the
 mean irradiance decays, returned with the depth and contrast of each row::
 

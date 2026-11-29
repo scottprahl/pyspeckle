@@ -57,6 +57,19 @@ New
   from any pupil.  Two separated openings give speckle crossed by Young's fringes
 * ``create_boiling_speckle``, from SimSpeckle ``focal_plane_boil.m``: a
   decorrelating sequence returned with its theoretical correlation
+* ``create_translating_speckle``, from SimSpeckle ``speckle_gen_2.m``: a
+  sequence translating by any fraction of a pixel per frame, moved by a phase
+  ramp on the aperture rather than by resampling
+* ``create_decorrelating_speckle``, the Gaussian copula of Duncan & Kirkpatrick
+  section 2.3: frames with any chosen sequence of correlations to a reference.
+  It inverts the exact phase-to-speckle correlation rather than the paper's
+  eq. (12), which is off by up to 0.012
+* ``create_strained_speckle``: image-plane speckle from a target under uniform
+  normal strain.  The surface cells are moved and the image formed again, by an
+  exact non-uniform DFT, so the speckle follows the surface and decorrelates as
+  Yamaguchi, Optica Acta 28, 1359 (1981), describes.  SimSpeckle's
+  ``corr_coeff.m`` is not followed: its strain is a constant shift applied by
+  interpolating the irradiance
 * ``create_oct_speckle``, from SimSpeckle ``OCT_speckle3.m``: a B-scan whose
   contrast falls from 1 to 1/sqrt(2) with depth while the mean irradiance decays
   as exp(-mu_eff z).  The original's contrast dips to 1/sqrt(3) and climbs back,
@@ -104,6 +117,7 @@ Documentation
 * docstrings corrected throughout, citing the Duncan & Kirkpatrick equations for
   the copula functions
 * README badges restyled to match miepython, with coverage and Python versions
+* README lists what the package actually does and gains a quick-start example
 * document the 'square' aperture alias and why ``create_oct_speckle`` is not
   rescaled to a maximum of one
 

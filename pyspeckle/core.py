@@ -7,8 +7,11 @@ dimension-specific module.  This module also holds the autocorrelation used
 throughout and the Gaussian copula utilities from Duncan & Kirkpatrick.
 """
 
+import functools
+
 import numpy as np
 import scipy.signal
+import scipy.special
 import scipy.stats
 
 __all__ = (
@@ -17,6 +20,9 @@ __all__ = (
     "create_unpolarized",
     "create_from_aperture",
     "create_boiling_speckle",
+    "create_translating_speckle",
+    "create_decorrelating_speckle",
+    "create_strained_speckle",
     "create_oct_speckle",
     "autocorrelation",
     "box_muller",
@@ -226,6 +232,58 @@ def _speckle_from_mask(mask, dims, polarization=1, rng=None):
     return y / ymax
 
 
+def _aperture_mask(dims, pix_per_speckle, alpha, beta, aperture):
+    """
+    Build the aperture `create_exponential` and its relatives illuminate.
+
+    The mask is square, `pix_per_speckle` times wider than the aperture it
+    holds, and the requested shape is later cropped out of its transform.
+    Arguments that do not apply to the dimensionality of `dims` raise.
+
+    Args:
+        dims:            tuple giving the shape of the pattern
+        pix_per_speckle: number of pixels per smallest speckle
+        alpha:           ratio of x to y speckle size, or None (2D and 3D)
+        beta:            ratio of x to z speckle size, or None (3D only)
+        aperture:        name of the aperture shape, or None (2D and 3D)
+
+    Returns:
+        boolean mask, the same length along every axis
+    """
+    ndim = len(dims)
+
+    if ndim == 1 and (alpha is not None or beta is not None or aperture is not None):
+        raise ValueError("alpha, beta, and aperture do not apply in one dimension.")
+
+    if ndim == 2 and beta is not None:
+        raise ValueError("beta does not apply in two dimensions; use alpha.")
+
+    if alpha is None:
+        alpha = 1
+    if beta is None:
+        beta = 1
+
+    # the aperture is square; the requested shape is cropped out of the result
+    M = max(dims)
+    radii = [int(M / 2), int(alpha * M / 2), int(beta * M / 2)][:ndim]
+
+    if min(radii) < 1:
+        raise ValueError("shape, alpha, and beta must give radii of at least one pixel.")
+
+    L = int(pix_per_speckle * 2 * max(radii))
+
+    if ndim == 1:
+        # in one dimension every aperture is just a segment
+        mask = np.zeros(L, dtype=bool)
+        mask[: 2 * radii[0]] = True
+    elif ndim == 2:
+        mask = _create_mask(L, *radii, shape=aperture or "ellipse")
+    else:
+        mask = _create_mask_3D(L, *radii, shape=aperture or "ellipsoid")
+
+    return mask
+
+
 def _normalize_shape(shape):
     """
     Normalize a numpy-style shape into a tuple and check it.
@@ -301,38 +359,8 @@ def create_exponential(shape, pix_per_speckle, alpha=None, beta=None, aperture=N
         array with the requested shape
     """
     dims = _normalize_shape(shape)
-    ndim = len(dims)
     _validate_speckle(pix_per_speckle, polarization)
-
-    if ndim == 1 and (alpha is not None or beta is not None or aperture is not None):
-        raise ValueError("alpha, beta, and aperture do not apply in one dimension.")
-
-    if ndim == 2 and beta is not None:
-        raise ValueError("beta does not apply in two dimensions; use alpha.")
-
-    if alpha is None:
-        alpha = 1
-    if beta is None:
-        beta = 1
-
-    # the aperture is square; the requested shape is cropped out of the result
-    M = max(dims)
-    radii = [int(M / 2), int(alpha * M / 2), int(beta * M / 2)][:ndim]
-
-    if min(radii) < 1:
-        raise ValueError("shape, alpha, and beta must give radii of at least one pixel.")
-
-    L = int(pix_per_speckle * 2 * max(radii))
-
-    if ndim == 1:
-        # in one dimension every aperture is just a segment
-        mask = np.zeros(L, dtype=bool)
-        mask[: 2 * radii[0]] = True
-    elif ndim == 2:
-        mask = _create_mask(L, *radii, shape=aperture or "ellipse")
-    else:
-        mask = _create_mask_3D(L, *radii, shape=aperture or "ellipsoid")
-
+    mask = _aperture_mask(dims, pix_per_speckle, alpha, beta, aperture)
     return _speckle_from_mask(mask, dims, polarization, rng=_get_rng(rng))
 
 
@@ -465,6 +493,306 @@ def create_boiling_speckle(shape, pix_per_speckle, frames=None, rng=None):
     lag = np.arange(frames) / M
     acf = (2 / np.pi) * (np.arccos(lag) - lag * np.sqrt(1 - lag**2))
     return cube, correlation, acf**2
+
+
+def create_translating_speckle(
+    shape, pix_per_speckle, shift, frames, alpha=None, beta=None, aperture=None, polarization=1, rng=None
+):
+    """
+    Generate a sequence of speckle patterns that translate rigidly.
+
+    This is coordinated in-plane motion of the target, section 2.2 of Duncan &
+    Kirkpatrick.  One random-phase aperture is built and, before each
+    transform, multiplied by a linear phase ramp.  By the Fourier shift
+    theorem the ramp moves the pattern without changing it, so every frame is
+    the first one displaced by `k * shift` pixels.  The shift may be any
+    fraction of a pixel, and the motion is smooth rather than a resampling.
+
+    `shift` is the displacement per frame in pixels.  A single number moves
+    the pattern along x, which is axis 0 for a trace and axis 1, horizontal
+    in `imshow`, for an image or volume.  A tuple gives one displacement per
+    axis, in the order of `shape`.  Positive values move the pattern toward
+    larger indices.
+
+    The frames are crops of a periodic field `pix_per_speckle` times wider
+    than the aperture, so new speckle enters at the trailing edge, and the
+    motion wraps only after the pattern has moved that whole width.
+
+    The remaining arguments behave as they do in `create_exponential`.
+
+    Args:
+        shape:           integer or tuple giving the shape of each frame
+        pix_per_speckle: number of pixels per smallest speckle
+        shift:           displacement per frame [pixels], a number or a tuple
+        frames:          number of frames
+        alpha:           ratio of x to y speckle size (2D and 3D)
+        beta:            ratio of x to z speckle size (3D only)
+        aperture:        shape of the illuminated aperture (2D and 3D)
+        polarization:    degree of polarization
+        rng:             None for numpy's global state, or a seed, Generator, or RandomState
+
+    Returns:
+        array of shape `shape + (frames,)`, the frame on the last axis
+    """
+    dims = _normalize_shape(shape)
+    ndim = len(dims)
+    _validate_speckle(pix_per_speckle, polarization)
+
+    if int(frames) != frames or frames < 1:
+        raise ValueError("frames must be a positive integer.")
+    frames = int(frames)
+
+    if np.ndim(shift) == 0:
+        step = np.zeros(ndim)
+        step[0 if ndim == 1 else 1] = shift
+    else:
+        step = np.asarray(shift, dtype=float)
+        if step.shape != (ndim,):
+            raise ValueError("shift must be a number or have one entry per dimension of shape.")
+
+    mask = _aperture_mask(dims, pix_per_speckle, alpha, beta, aperture)
+    rng = _get_rng(rng)
+
+    # one fixed field per polarization state; the ramp is all that changes
+    count = 1 if polarization == 1 else 2
+    fields = [np.exp(2j * np.pi * rng.random(mask.shape)) * mask for _ in range(count)]
+    weights = [1] if count == 1 else [0.5 * (1 + polarization), 0.5 * (1 - polarization)]
+
+    # phase ramp for one frame: a shift of s pixels is exp(2 pi i s n / L)
+    L = mask.shape[0]
+    grids = np.ogrid[tuple(slice(0, L) for _ in dims)]
+    ramp_phase = sum(s * g for s, g in zip(step, grids)) / L
+
+    crop = tuple(slice(None, n) for n in dims)
+    cube = np.empty(dims + (frames,))
+    for k in range(frames):
+        ramp = np.exp(2j * np.pi * k * ramp_phase)
+        frame = 0
+        for weight, field in zip(weights, fields):
+            x = np.fft.fftshift(np.fft.fftn(field * ramp))
+            frame = frame + weight * abs(x[crop]) ** 2
+        cube[..., k] = frame
+
+    cube /= np.max(cube) or 1
+    return cube
+
+
+@functools.lru_cache(maxsize=1)
+def _copula_table():
+    """
+    Tabulate the speckle correlation produced by each phase correlation.
+
+    Phases built from standard normals `Z1`, `Z2` with correlation `r` are
+    `2*pi*Phi(Z)`, and the speckle they make has intensity correlation
+    `|E[exp(2*pi*i*(Phi(Z1) - Phi(Z2)))]|**2`.  Duncan & Kirkpatrick
+    approximate this as `exp(-(2*pi)**2 * (1 - r) / 6)`, their eq. (12),
+    which is off by up to 0.012.  The expectation is computed here instead,
+    by Gauss-Hermite quadrature, which has converged by 40 nodes.
+
+    Returns:
+        phase correlations from 0 to 1, and the speckle correlation of each
+    """
+    x, w = np.polynomial.hermite.hermgauss(60)
+    u = np.sqrt(2) * x[:, np.newaxis]
+    v = np.sqrt(2) * x[np.newaxis, :]
+    weight = w[:, np.newaxis] * w[np.newaxis, :] / np.pi
+
+    r = np.linspace(0, 1, 2001)
+    rho = np.empty_like(r)
+    for i, ri in enumerate(r):
+        diff = scipy.special.ndtr(u) - scipy.special.ndtr(ri * u + np.sqrt(1 - ri**2) * v)
+        rho[i] = abs(np.sum(weight * np.exp(2j * np.pi * diff))) ** 2
+    rho[0], rho[-1] = 0, 1  # exact at both ends
+    return r, rho
+
+
+def create_decorrelating_speckle(shape, pix_per_speckle, correlation, alpha=None, beta=None, aperture=None, rng=None):
+    """
+    Generate speckle patterns with chosen correlations to a reference.
+
+    This is uncoordinated motion, such as scatterers jostling in tissue,
+    section 2.3 of Duncan & Kirkpatrick.  The speckle changes without moving.
+    The method is their Gaussian copula: two fixed arrays of standard normals,
+    `Y1` and `Y2`, are combined as `Z = r*Y1 + sqrt(1 - r**2)*Y2`, mapped
+    through the normal CDF to uniform phases, and turned into speckle.  The
+    reference pattern is the one made from `Y1` alone.
+
+    `correlation` lists the intensity correlation coefficient each frame
+    should have with the reference, each between 0 and 1.  The sequence
+    need not be monotonic, and because every frame comes from the same two
+    arrays, nearby values give patterns that differ only slightly.  Start it
+    with 1 to make the reference itself the first frame.
+
+    The phase correlation `r` needed for each frame is found from the exact
+    relation rather than the paper's approximation, eq. (12), so the
+    measured correlations match the requested ones to within sampling noise.
+
+    The remaining arguments behave as they do in `create_exponential`.
+
+    Args:
+        shape:           integer or tuple giving the shape of each frame
+        pix_per_speckle: number of pixels per smallest speckle
+        correlation:     sequence of correlations with the reference, 0 to 1
+        alpha:           ratio of x to y speckle size (2D and 3D)
+        beta:            ratio of x to z speckle size (3D only)
+        aperture:        shape of the illuminated aperture (2D and 3D)
+        rng:             None for numpy's global state, or a seed, Generator, or RandomState
+
+    Returns:
+        cube of shape `shape + (len(correlation),)`, and the measured
+        correlation of each frame with the reference
+    """
+    dims = _normalize_shape(shape)
+    _validate_speckle(pix_per_speckle, 1)
+
+    rho = np.atleast_1d(np.asarray(correlation, dtype=float))
+    if rho.ndim != 1 or rho.size == 0:
+        raise ValueError("correlation must be a non-empty sequence of numbers.")
+    if np.any(rho < 0) or np.any(rho > 1):
+        raise ValueError("every correlation must be between 0 and 1.")
+
+    mask = _aperture_mask(dims, pix_per_speckle, alpha, beta, aperture)
+    rng = _get_rng(rng)
+    y1 = rng.normal(size=mask.shape)
+    y2 = rng.normal(size=mask.shape)
+
+    crop = tuple(slice(None, n) for n in dims)
+
+    def pattern(z):
+        """Speckle from phases 2*pi*Phi(z) filling the aperture."""
+        field = np.exp(2j * np.pi * scipy.special.ndtr(z)) * mask
+        return abs(np.fft.fftshift(np.fft.fftn(field))[crop]) ** 2
+
+    table_r, table_rho = _copula_table()
+    r = np.interp(rho, table_rho, table_r)
+
+    reference = pattern(y1).ravel()
+    cube = np.empty(dims + (rho.size,))
+    measured = np.empty(rho.size)
+    for k, rk in enumerate(r):
+        cube[..., k] = pattern(rk * y1 + np.sqrt(1 - rk**2) * y2)
+        measured[k] = np.corrcoef(reference, cube[..., k].ravel())[0, 1]
+
+    cube /= np.max(cube) or 1
+    return cube, measured
+
+
+def create_strained_speckle(shape, pix_per_speckle, strain, frames, rng=None):
+    """
+    Generate a sequence of image-plane speckle patterns from a straining target.
+
+    The target is a grid of surface cells, one per pixel, imaged through a
+    circular pupil.  This is subjective speckle, the geometry of section 3.1
+    of Duncan & Kirkpatrick.  In frame `k` every cell moves from `xi` to
+    `c + (1 + k*strain) * (xi - c)`, a uniform normal strain about the
+    centre `c` of the frame, and the image is formed again from the moved
+    cells.
+
+    Each cell holds many unresolved scatterers, so its complex reflectance is
+    circular Gaussian, and it moves as a unit.  Cells of unit amplitude and
+    random phase would not do: the point-spread function spans only about
+    `pix_per_speckle` of them along each axis, too few for the field to
+    become Gaussian, and the speckle would be partially developed, with
+    contrast 0.91 for a trace at four pixels per speckle.
+
+    Nothing is interpolated.  Because the strain is uniform and has no shear,
+    the transform of the displaced cells separates by axis and is
+    evaluated exactly as a non-uniform discrete Fourier transform, restricted
+    to the frequencies the pupil passes.  The speckle therefore follows the
+    local surface displacement `k * strain * (x - c)`, stretching with the
+    target, and it also decorrelates slowly, because neighbouring cells
+    inside one point-spread function move relative to each other.  Both
+    effects are those described by Yamaguchi, "Speckle displacement and
+    decorrelation in the diffraction and image fields for small object
+    deformation," Optica Acta 28, 1359-1376 (1981).
+
+    SimSpeckle's `corr_coeff.m` is not used here.  Its deformation field is a
+    constant, so it applies a uniform shift rather than a strain, and it
+    shifts by interpolating the irradiance, which does not move the surface
+    and so cannot produce strain-induced decorrelation.
+
+    `strain` is the strain added per frame.  A single number stretches along
+    x, which is axis 0 for a trace and axis 1, horizontal in `imshow`, for an
+    image.  A tuple gives one strain per axis in the order of `shape`, so
+    `(-nu * e, e)` includes a Poisson contraction.  Negative values compress.
+    The target is padded so that cells moving into view are drawn from
+    the same random surface rather than wrapping around.
+
+    Args:
+        shape:           integer or 2-tuple giving the shape of each frame
+        pix_per_speckle: number of pixels per smallest speckle, at least 2
+        strain:          strain added per frame, a number or one per axis
+        frames:          number of frames; the first is unstrained
+        rng:             None for numpy's global state, or a seed, Generator, or RandomState
+
+    Returns:
+        array of shape `shape + (frames,)`, the frame on the last axis
+    """
+    dims = _normalize_shape(shape)
+    ndim = len(dims)
+
+    if ndim == 3:
+        raise ValueError("strained speckle is an image-plane pattern; shape must have one or two dimensions.")
+
+    if pix_per_speckle < 2:
+        raise ValueError("pix_per_speckle must be at least 2 for image-plane speckle.")
+
+    if int(frames) != frames or frames < 1:
+        raise ValueError("frames must be a positive integer.")
+    frames = int(frames)
+
+    if np.ndim(strain) == 0:
+        step = np.zeros(ndim)
+        step[0 if ndim == 1 else 1] = strain
+    else:
+        step = np.asarray(strain, dtype=float)
+        if step.shape != (ndim,):
+            raise ValueError("strain must be a number or have one entry per dimension of shape.")
+
+    total = np.max(np.abs(step)) * (frames - 1)
+    if total >= 0.5:
+        raise ValueError("the strain accumulated over all frames must stay below 0.5.")
+
+    # pad so that every cell that can reach the frame, within a few
+    # speckles of its edge, comes from the surface rather than a wrapped copy
+    margin = 4 * pix_per_speckle
+    pads = [int(np.ceil((total * n / 2 + margin) / (1 - total))) for n in dims]
+    sizes = [n + 2 * pad for n, pad in zip(dims, pads)]
+
+    # the pupil passes spatial frequencies out to a radius that puts
+    # pix_per_speckle pixels across the smallest speckle
+    freqs = []
+    for size in sizes:
+        radius = size / (2 * pix_per_speckle)
+        freqs.append(np.arange(-int(radius), int(radius) + 1) / size)
+    grids = np.meshgrid(*freqs, indexing="ij")
+    pupil = sum((g * (2 * pix_per_speckle)) ** 2 for g in grids) <= 1
+
+    rng = _get_rng(rng)
+    # circular Gaussian reflectance; its scale is irrelevant after normalizing
+    surface = rng.normal(size=sizes) + 1j * rng.normal(size=sizes)
+
+    # image pixels that are kept, and the inverse transform onto them
+    inverse = [np.exp(2j * np.pi * np.outer(np.arange(pad, pad + n), f)) for n, pad, f in zip(dims, pads, freqs)]
+
+    cube = np.empty(dims + (frames,))
+    for k in range(frames):
+        forward = []
+        for size, f, e in zip(sizes, freqs, step):
+            centre = (size - 1) / 2
+            moved = centre + (1 + k * e) * (np.arange(size) - centre)
+            forward.append(np.exp(-2j * np.pi * np.outer(f, moved)))
+
+        if ndim == 1:
+            spectrum = forward[0] @ surface
+            field = inverse[0] @ (pupil * spectrum)
+        else:
+            spectrum = forward[0] @ surface @ forward[1].T
+            field = inverse[0] @ (pupil * spectrum) @ inverse[1].T
+        cube[..., k] = abs(field) ** 2
+
+    cube /= np.max(cube) or 1
+    return cube
 
 
 def create_oct_speckle(shape, pix_per_speckle, mua=2, musp=30, dz=1 / 300, rng=None):
