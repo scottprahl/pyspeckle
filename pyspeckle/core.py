@@ -32,7 +32,9 @@ def _create_mask(M, x_radius, y_radius, shape="ellipse"):
     The resulting shape is in the top left corner of the the returned array.
 
     The points inside the mask will be set to True.  Three shapes
-    are supported: 'ellipse', 'rectangle', or 'annulus'.
+    are supported: 'ellipse', 'rectangle', or 'annulus'.  'square' is
+    accepted as another name for 'rectangle'; the sides still follow
+    `x_radius` and `y_radius`, so it is only square when they are equal.
 
     For example `._create_mask(10,3,4,'ellipse').astype(int)` yields
 
@@ -54,7 +56,7 @@ def _create_mask(M, x_radius, y_radius, shape="ellipse"):
         M:        dimension of desired image
         x_radius: half the horizontal width of the ellipse (in pixels)
         y_radius: half the vertical width of the ellipse (in pixels)
-        shape:    'ellipse', 'rectangle', or 'annulus' describing the laser shape
+        shape:    'ellipse', 'rectangle' (or 'square'), or 'annulus'
 
     Returns:
         M x M boolean array
@@ -85,7 +87,7 @@ def _create_mask(M, x_radius, y_radius, shape="ellipse"):
         mask = dist <= 1
 
     else:
-        raise ValueError("shape must be 'ellipse', 'rectangle', or 'annulus'")
+        raise ValueError("shape must be 'ellipse', 'rectangle', 'square', or 'annulus'")
 
     return mask
 
@@ -266,7 +268,8 @@ def create_exponential(shape, pix_per_speckle, alpha=None, beta=None, aperture=N
     * one dimension takes none of `alpha`, `beta`, or `aperture`, because a
       one-dimensional aperture is always a segment
     * two dimensions take `alpha` and `aperture`, one of 'ellipse',
-      'rectangle', or 'annulus', but not `beta`
+      'rectangle', or 'annulus', but not `beta`.  'square' is another name
+      for 'rectangle', and is square only when `alpha` is one
     * three dimensions take `alpha`, `beta`, and `aperture`, one of
       'ellipsoid', 'cube', or 'shell'
 
@@ -489,6 +492,13 @@ def create_oct_speckle(shape, pix_per_speckle, mua=2, musp=30, dz=1 / 300, rng=N
         mu_eff = sqrt(3 * mua * (mua + musp))
 
     The defaults describe aorta and put one scattering event in each row.
+
+    Unlike the other generators, the image is not rescaled to a maximum of
+    one.  Each pattern starts that way, but blending and attenuation change
+    it, so the brightest pixel is generally not exactly one, and the bottom
+    rows are dimmer by `exp(-mu_eff * depth[-1])`.  Rescaling would not
+    change that ratio, but leaving the values alone keeps the surface rows
+    on the same scale as `create_exponential`.
 
     This is a translation of SimSpeckle's `OCT_speckle3.m`, with one change.
     That script blends the surface pattern against an already-unpolarized

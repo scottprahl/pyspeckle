@@ -97,7 +97,7 @@ note-test:
 .PHONY: dist
 dist:
 	$(RUN) python -m build
-	
+
 
 .PHONY: html
 html:
@@ -188,7 +188,7 @@ rcheck:
 	@$(MAKE) test
 	@$(MAKE) note-test
 	@echo "✅ Release checks complete"
-	
+
 .PHONY: lite
 lite: lite-clean $(LITE_CONFIG) dist
 	@echo "==> Staging notebooks from docs -> $(STAGE_DIR)"
@@ -196,7 +196,7 @@ lite: lite-clean $(LITE_CONFIG) dist
 	/bin/cp docs/*.ipynb "$(STAGE_DIR)"
 	$(RUN) jupyter nbconvert --clear-output --inplace "$(STAGE_DIR)"/*.ipynb
 	/bin/mkdir -p "$(STAGE_DIR)/images"
-	/bin/cp "docs/images/speckle.png" "$(STAGE_DIR)/images"; \
+	/bin/cp "docs/images/speckle.png" "$(STAGE_DIR)/images"
 
 	@echo "==> Building JupyterLite"
 	@$(RUN_LITE) jupyter lite build \
@@ -214,7 +214,7 @@ lite-serve:
 	$(RUN_LITE) python -m http.server -d "$(OUT_ROOT)" --bind $(HOST) $(PORT)
 
 .PHONY: lite-deploy
-lite-deploy: 
+lite-deploy:
 	@echo "==> Sanity check"
 	@test -d "$(OUT_DIR)" || { echo "❌ Run 'make lite' first"; exit 1; }
 
@@ -264,7 +264,7 @@ lite-clean:
 
 .PHONY: clean
 clean: lite-clean
-	@echo "==> Cleaning build artifacts"	
+	@echo "==> Cleaning build artifacts"
 	@find . -name '__pycache__' -type d -exec $(RMR) {} +
 	@find . -name '.DS_Store' -type f -exec $(RM) {} +
 	@find . -name '.ipynb_checkpoints' -type d -prune -exec $(RMR) {} +

@@ -104,6 +104,8 @@ Documentation
 * docstrings corrected throughout, citing the Duncan & Kirkpatrick equations for
   the copula functions
 * README badges restyled to match miepython, with coverage and Python versions
+* document the 'square' aperture alias and why ``create_oct_speckle`` is not
+  rescaled to a maximum of one
 
 Packaging and testing
 ~~~~~~~~~~~~~~~~~~~~~
