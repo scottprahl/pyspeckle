@@ -42,6 +42,10 @@ Other changes that alter results:
   exp(-(x/cl)^2), which is what ``create_correlated`` produces now
 * arguments that do not apply are rejected rather than ignored: ``alpha`` and
   ``aperture`` need 2D or 3D, and ``beta`` needs 3D
+* ``local_contrast`` rejects kernels that are not zeros and ones, since the
+  unbiased variance has no meaning for weighted windows
+* ``box_muller`` draws ``1 - u`` so it never takes ``log(0)``; for a given
+  seed its values, and those of ``zvalues`` and ``tvalues``, differ from 0.6.1
 
 New
 ~~~
@@ -63,11 +67,19 @@ New
 * ``statistics_plot`` and ``local_contrast_plot`` accept 1D traces as well as
   images
 * ``box_muller``, ``zvalues``, and ``tvalues`` are exported and documented
+* every random generator takes ``rng``: an integer seed, a
+  ``np.random.Generator``, or a ``RandomState``.  The default, ``None``, still
+  draws from numpy's global state, so ``np.random.seed`` works as before
+* the three plot functions return the figure they drew into, and
+  ``local_contrast_plot`` gains the ``initialize`` flag the others have
 
 Fixes
 ~~~~~
 
 * ``create_Rayleigh_3D`` silently ignored ``beta``
+* ``zvalues`` and ``tvalues`` returned NaN for ``|r| > 1``; they now raise
+* ``local_contrast`` returns NaN for a zero-mean window without a
+  RuntimeWarning
 * the ``alpha`` and ``beta`` docstrings described the anisotropy backwards
 * ``local_contrast`` came out zero everywhere for integer images, because
   squaring a uint8 array wrapped around

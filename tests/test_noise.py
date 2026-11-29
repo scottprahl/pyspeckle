@@ -158,3 +158,11 @@ def test_create_phase_screen_2D_invalid_args(kwargs):
     args.update(kwargs)
     with pytest.raises(ValueError):
         pyspeckle.create_phase_screen(**args)
+
+
+def test_create_correlated_rng_seed_repeats():
+    """An integer rng reproduces the field; a different seed does not."""
+    first = pyspeckle.create_correlated(256, 0, 1, 4, rng=5)
+    assert np.array_equal(first, pyspeckle.create_correlated(256, 0, 1, 4, rng=5))
+    assert np.array_equal(first, pyspeckle.create_phase_screen(256, 1, 4, rng=5))
+    assert not np.array_equal(first, pyspeckle.create_correlated(256, 0, 1, 4, rng=6))

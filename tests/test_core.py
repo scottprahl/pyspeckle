@@ -1,5 +1,7 @@
 """Tests for pyspeckle.core: speckle generation, contrast, and the copula chain."""
 
+import warnings
+
 import numpy as np
 import pytest
 import scipy.stats
@@ -723,3 +725,99 @@ def test_local_contrast_rejects_a_single_sample_kernel():
     speckle = pyspeckle.create_exponential(256, 2)
     with pytest.raises(ValueError):
         pyspeckle.local_contrast(speckle, np.ones(1))
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda rng: pyspeckle.create_exponential((32, 32), 2, rng=rng),
+        lambda rng: pyspeckle.create_unpolarized(256, 2, rng=rng),
+        lambda rng: pyspeckle.create_from_aperture(np.ones((16, 16)), (16, 16), polarization=0.5, rng=rng),
+        lambda rng: pyspeckle.create_boiling_speckle((16, 16), 2, frames=3, rng=rng)[0],
+        lambda rng: pyspeckle.create_oct_speckle((16, 16), 2, rng=rng)[0],
+        lambda rng: np.concatenate(pyspeckle.box_muller(0, 1, 10, rng=rng)),
+        lambda rng: np.concatenate(pyspeckle.zvalues(0.5, 10, rng=rng)),
+        lambda rng: np.concatenate(pyspeckle.tvalues(0.5, 10, rng=rng)),
+    ],
+)
+def test_rng_seed_repeats_and_leaves_global_state_alone(make):
+    """An integer rng reproduces a result without consuming numpy's global stream."""
+    before = np.random.get_state()[1].copy()
+    first = make(7)
+    assert np.array_equal(first, make(7))
+    assert np.array_equal(first, make(np.random.default_rng(7)))
+    assert not np.array_equal(first, make(8))
+    assert np.array_equal(before, np.random.get_state()[1])
+
+
+def test_rng_accepts_a_legacy_random_state():
+    """A RandomState is used as is, so two with the same seed agree."""
+    first = pyspeckle.create_exponential(64, 2, rng=np.random.RandomState(4))
+    assert np.array_equal(first, pyspeckle.create_exponential(64, 2, rng=np.random.RandomState(4)))
+
+
+def test_rng_none_follows_np_random_seed():
+    """Without rng, np.random.seed still controls the result."""
+    np.random.seed(3)
+    first = pyspeckle.create_exponential(64, 2)
+    np.random.seed(3)
+    assert np.array_equal(first, pyspeckle.create_exponential(64, 2))
+
+
+def test_integer_rng_gives_independent_polarization_patterns():
+    """The two patterns mixed for unpolarized speckle must differ even with a seed."""
+    speckle = pyspeckle.create_unpolarized(4096, 2, rng=1)
+    assert np.std(speckle) / np.mean(speckle) < 0.85
+
+
+def test_oct_surface_and_deep_patterns_differ_with_a_seed():
+    """An integer rng must not make the surface and deep patterns identical."""
+    image, _, contrast = pyspeckle.create_oct_speckle((64, 256), 2, rng=1)
+    bottom = image[-1]
+    assert abs(np.std(bottom) / np.mean(bottom) - contrast[-1]) < 0.15
+
+
+def test_box_muller_never_takes_log_of_zero(monkeypatch):
+    """A uniform draw of exactly zero must not produce an infinite deviate."""
+
+    class Zeros:  # pylint: disable=too-few-public-methods
+        """A random source that always returns zero."""
+
+        def random(self, n):
+            """Return n zeros."""
+            return np.zeros(n)
+
+    monkeypatch.setattr(pyspeckle.core, "_get_rng", lambda rng: Zeros())
+    y1, y2 = pyspeckle.box_muller(0, 1, 4)
+    assert np.all(np.isfinite(y1)) and np.all(np.isfinite(y2))
+
+
+@pytest.mark.parametrize("r", [-1.5, 1.01])
+def test_zvalues_and_tvalues_reject_r_outside_unit_interval(r):
+    """|r| > 1 used to return NaN silently."""
+    with pytest.raises(ValueError):
+        pyspeckle.zvalues(r, 4)
+    with pytest.raises(ValueError):
+        pyspeckle.tvalues(r, 4)
+
+
+def test_local_contrast_rejects_weighted_kernel():
+    """The unbiased correction only makes sense for a 0/1 window."""
+    with pytest.raises(ValueError):
+        pyspeckle.local_contrast(np.ones((8, 8)), np.full((3, 3), 0.5))
+
+
+def test_local_contrast_accepts_boolean_kernel():
+    """A boolean disc is a valid window."""
+    speckle = pyspeckle.create_exponential((64, 64), 2)
+    C, _ = pyspeckle.local_contrast(speckle, np.ones((5, 5), dtype=bool))
+    assert C.shape == (60, 60)
+
+
+def test_local_contrast_of_zero_region_is_nan_without_warning():
+    """A zero-mean window has no contrast; it gives NaN and no RuntimeWarning."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        C, K = pyspeckle.local_contrast(np.zeros((10, 10)), np.ones((3, 3)))
+    assert np.all(np.isnan(C))
+    assert np.isnan(K)

@@ -110,6 +110,8 @@ disable = [
     "W0511"
 ]
 max-line-length = 120
+# numpy.random builds RandomState in a compiled module that pylint cannot see into
+generated-members = ["numpy.random.RandomState", "np.random.RandomState"]
 
 [tool.ruff]
 line-length = 120

@@ -140,6 +140,32 @@ def _create_mask_3D(M, x_radius, y_radius, z_radius, shape="ellipsoid"):
     return mask
 
 
+def _get_rng(rng):
+    """
+    Turn the `rng` argument every random generator takes into a source.
+
+    `None` returns the `np.random` module itself, so the global state that
+    `np.random.seed` sets still controls the result.  A legacy `RandomState`,
+    or the module returned by an earlier call, is passed through.  Anything
+    else goes through `np.random.default_rng`, which accepts an integer seed,
+    a `SeedSequence`, or an existing `Generator` (returned unchanged).
+
+    Callers that draw more than once must resolve `rng` here first and pass
+    the result on; resolving an integer seed twice would repeat the draws.
+
+    Args:
+        rng: None, an integer seed, or a numpy Generator
+
+    Returns:
+        an object with `random` and `normal` methods
+    """
+    if rng is None or rng is np.random:
+        return np.random
+    if isinstance(rng, np.random.RandomState):
+        return rng
+    return np.random.default_rng(rng)
+
+
 def _validate_speckle(pix_per_speckle, polarization):
     """
     Check the two arguments every speckle generator shares.
@@ -158,7 +184,7 @@ def _validate_speckle(pix_per_speckle, polarization):
         raise ValueError("pix_per_speckle must be at least 1.")
 
 
-def _speckle_from_mask(mask, dims, polarization=1):
+def _speckle_from_mask(mask, dims, polarization=1, rng=None):
     """
     Build a speckle pattern from an aperture mask of any dimensionality.
 
@@ -173,17 +199,19 @@ def _speckle_from_mask(mask, dims, polarization=1):
         mask:         boolean aperture, the same length along every axis
         dims:         tuple giving the shape of the pattern to extract
         polarization: degree of polarization
+        rng:          None for numpy's global state, or a seed, Generator, or RandomState
 
     Returns:
         array with the requested shape
     """
+    rng = _get_rng(rng)
     if polarization < 1:
-        y1 = _speckle_from_mask(mask, dims, polarization=1)
-        y2 = _speckle_from_mask(mask, dims, polarization=1)
+        y1 = _speckle_from_mask(mask, dims, polarization=1, rng=rng)
+        y2 = _speckle_from_mask(mask, dims, polarization=1, rng=rng)
         return 0.5 * (1 + polarization) * y1 + 0.5 * (1 - polarization) * y2
 
     # phases uniformly distributed from 0 to 2*pi
-    phase = 2 * np.pi * np.random.rand(*mask.shape)
+    phase = 2 * np.pi * rng.random(mask.shape)
     x = np.exp(1j * phase) * mask
 
     # take the FFT and square it
@@ -217,7 +245,7 @@ def _normalize_shape(shape):
     return dims
 
 
-def create_exponential(shape, pix_per_speckle, alpha=None, beta=None, aperture=None, polarization=1):
+def create_exponential(shape, pix_per_speckle, alpha=None, beta=None, aperture=None, polarization=1, rng=None):
     """
     Generate a fully-developed speckle irradiance pattern.
 
@@ -250,6 +278,10 @@ def create_exponential(shape, pix_per_speckle, alpha=None, beta=None, aperture=N
     two independent patterns to give unpolarized speckle with contrast
     1/sqrt(2).
 
+    The random phases come from numpy's global state unless `rng` is given,
+    so `np.random.seed` makes a run repeatable; passing an integer seed or a
+    `np.random.Generator` does the same without touching global state.
+
     see Duncan & Kirkpatrick, "Algorithms for simulation of speckle," in SPIE
     Vol. 6855 (2008)
 
@@ -260,6 +292,7 @@ def create_exponential(shape, pix_per_speckle, alpha=None, beta=None, aperture=N
         beta:            ratio of x to z speckle size (3D only)
         aperture:        shape of the illuminated aperture (2D and 3D)
         polarization:    degree of polarization
+        rng:             None for numpy's global state, or a seed, Generator, or RandomState
 
     Returns:
         array with the requested shape
@@ -297,10 +330,10 @@ def create_exponential(shape, pix_per_speckle, alpha=None, beta=None, aperture=N
     else:
         mask = _create_mask_3D(L, *radii, shape=aperture or "ellipsoid")
 
-    return _speckle_from_mask(mask, dims, polarization)
+    return _speckle_from_mask(mask, dims, polarization, rng=_get_rng(rng))
 
 
-def create_from_aperture(aperture, shape, polarization=1):
+def create_from_aperture(aperture, shape, polarization=1, rng=None):
     """
     Generate speckle from an arbitrary illuminated aperture.
 
@@ -324,6 +357,7 @@ def create_from_aperture(aperture, shape, polarization=1):
         aperture:     array describing the illuminated pupil, square, 1 to 3D
         shape:        integer or tuple giving the shape of the pattern wanted
         polarization: degree of polarization
+        rng:          None for numpy's global state, or a seed, Generator, or RandomState
 
     Returns:
         array with the requested shape
@@ -346,10 +380,10 @@ def create_from_aperture(aperture, shape, polarization=1):
     if not np.any(aperture):
         raise ValueError("aperture is empty; nothing is illuminated.")
 
-    return _speckle_from_mask(aperture, dims, polarization)
+    return _speckle_from_mask(aperture, dims, polarization, rng=_get_rng(rng))
 
 
-def create_boiling_speckle(shape, pix_per_speckle, frames=None):
+def create_boiling_speckle(shape, pix_per_speckle, frames=None, rng=None):
     """
     Generate a sequence of speckle patterns that decorrelate as they boil.
 
@@ -381,6 +415,7 @@ def create_boiling_speckle(shape, pix_per_speckle, frames=None):
         shape:           tuple giving the shape of each frame, e.g. (128, 128)
         pix_per_speckle: number of pixels per smallest speckle, at least 2
         frames:          number of frames, defaulting to a full decorrelation
+        rng:             None for numpy's global state, or a seed, Generator, or RandomState
 
     Returns:
         cube, correlation with the first frame, and the theoretical correlation
@@ -411,7 +446,7 @@ def create_boiling_speckle(shape, pix_per_speckle, frames=None):
     pupil = scipy.signal.convolve2d(pupil, smooth, mode="same")
 
     # one fixed screen; the pupil moves across it
-    phase = np.exp(2j * np.pi * np.random.rand(L, L))
+    phase = np.exp(2j * np.pi * _get_rng(rng).random((L, L)))
 
     cube = np.empty((M, M, frames))
     for n in range(frames):
@@ -429,7 +464,7 @@ def create_boiling_speckle(shape, pix_per_speckle, frames=None):
     return cube, correlation, acf**2
 
 
-def create_oct_speckle(shape, pix_per_speckle, mua=2, musp=30, dz=1 / 300):
+def create_oct_speckle(shape, pix_per_speckle, mua=2, musp=30, dz=1 / 300, rng=None):
     """
     Generate an OCT B-scan whose speckle statistics change with depth.
 
@@ -470,6 +505,7 @@ def create_oct_speckle(shape, pix_per_speckle, mua=2, musp=30, dz=1 / 300):
         mua:             absorption coefficient [1/cm]
         musp:            reduced scattering coefficient [1/cm]
         dz:              depth of one row [cm]
+        rng:             None for numpy's global state, or a seed, Generator, or RandomState
 
     Returns:
         image, depth of each row, and the expected contrast of each row
@@ -487,8 +523,10 @@ def create_oct_speckle(shape, pix_per_speckle, mua=2, musp=30, dz=1 / 300):
         raise ValueError("dz must be positive.")
 
     rows = dims[0]
-    surface = create_exponential(dims, pix_per_speckle)
-    deep = create_exponential(dims, pix_per_speckle)
+    # resolved once, so an integer seed does not give two identical patterns
+    rng = _get_rng(rng)
+    surface = create_exponential(dims, pix_per_speckle, rng=rng)
+    deep = create_exponential(dims, pix_per_speckle, rng=rng)
     deep = deep * (np.mean(surface) / np.mean(deep))  # equal means, as the original does
 
     # depth sweeps the degree of polarization from one at the surface to zero
@@ -504,7 +542,7 @@ def create_oct_speckle(shape, pix_per_speckle, mua=2, musp=30, dz=1 / 300):
     return image, depth, contrast
 
 
-def create_unpolarized(shape, pix_per_speckle, alpha=None, beta=None, aperture=None):
+def create_unpolarized(shape, pix_per_speckle, alpha=None, beta=None, aperture=None, rng=None):
     """
     Generate an unpolarized speckle irradiance pattern.
 
@@ -523,11 +561,14 @@ def create_unpolarized(shape, pix_per_speckle, alpha=None, beta=None, aperture=N
         alpha:           ratio of x to y speckle size (2D and 3D)
         beta:            ratio of x to z speckle size (3D only)
         aperture:        shape of the illuminated aperture (2D and 3D)
+        rng:             None for numpy's global state, or a seed, Generator, or RandomState
 
     Returns:
         array with the requested shape
     """
-    return create_exponential(shape, pix_per_speckle, alpha=alpha, beta=beta, aperture=aperture, polarization=0)
+    return create_exponential(
+        shape, pix_per_speckle, alpha=alpha, beta=beta, aperture=aperture, polarization=0, rng=rng
+    )
 
 
 def _sqrt_matrix(x):
@@ -555,15 +596,27 @@ def local_contrast(x, kernel):
     contaminated by zero padding at the edges.  An M-long pattern with an
     N-long kernel yields M-N+1 values, and likewise per axis in 2D and 3D.
 
+    The kernel marks the window with ones and everything else with zeros,
+    such as `np.ones((5, 5))` or a boolean disc.  Weighted kernels are
+    rejected, because the unbiased variance divides by one less than the
+    number of samples, which has no meaning for fractional weights.
+
+    A window whose mean is zero has no defined contrast and gives NaN, as
+    does the overall contrast of an all-zero pattern.
+
     Args:
         x: speckle pattern
-        kernel: region over which contrast is to be calculated
+        kernel: zeros and ones marking the window over which contrast is found
 
     Returns:
         local_contrast_image, total_contrast
     """
     if np.ndim(x) != np.ndim(kernel):
         raise ValueError("kernel must have the same number of dimensions as the speckle pattern.")
+
+    kernel = np.asarray(kernel)
+    if not np.all((kernel == 0) | (kernel == 1)):
+        raise ValueError("kernel must contain only zeros and ones.")
 
     # normalization total for kernel
     Nk = np.sum(kernel)
@@ -575,8 +628,9 @@ def local_contrast(x, kernel):
     # comes back as 1 and the variance then clips to zero everywhere
     x = np.asarray(x, dtype=float)
 
-    # contrast of raw image
-    K = np.std(x) / np.mean(x)
+    # a zero mean has no contrast; return NaN quietly rather than warn
+    with np.errstate(divide="ignore", invalid="ignore"):
+        K = np.std(x) / np.mean(x)
 
     # local mean and the summed square over the kernel
     mu_x = scipy.signal.correlate(x, kernel, mode="valid") / Nk
@@ -586,7 +640,8 @@ def local_contrast(x, kernel):
     # Nk instead would bias the contrast low by sqrt(Nk/(Nk-1)), which is 12%
     # for a five-sample window.  Clipped because rounding can push it below zero
     var_x = np.maximum((sum_sq - Nk * mu_x**2) / (Nk - 1), 0)
-    C = np.sqrt(var_x) / mu_x
+    with np.errstate(divide="ignore", invalid="ignore"):
+        C = np.sqrt(var_x) / mu_x
     return C, K
 
 
@@ -621,7 +676,7 @@ def autocorrelation(x):
     return result[middle] / mx
 
 
-def box_muller(mu, sigma, N=1):
+def box_muller(mu, sigma, N=1, rng=None):
     """
     Generate random pairs of normally distributed numbers.
 
@@ -638,19 +693,22 @@ def box_muller(mu, sigma, N=1):
         mu: average value
         sigma: standard deviation of normal distribution
         N: number of pairs to generate
+        rng: None for numpy's global state, or a seed, Generator, or RandomState
 
     Returns:
         pairs of random numbers
     """
-    x1 = np.random.rand(N)
-    x2 = np.random.rand(N)
+    rng = _get_rng(rng)
+    # 1 - u lies in (0, 1], so the logarithm never sees zero
+    x1 = 1 - rng.random(N)
+    x2 = rng.random(N)
     tmp = sigma * np.sqrt(-2 * np.log(x1))
     y1 = mu + tmp * np.cos(2 * np.pi * x2)
     y2 = mu + tmp * np.sin(2 * np.pi * x2)
     return y1, y2
 
 
-def zvalues(r, N=1):
+def zvalues(r, N=1, rng=None):
     """
     Generate correlated pairs of standard normal deviates.
 
@@ -666,17 +724,21 @@ def zvalues(r, N=1):
     Args:
         r: correlation coefficient of the pair, -1 <= r <= 1
         N: number of pairs to generate
+        rng: None for numpy's global state, or a seed, Generator, or RandomState
 
     Returns:
         pairs of correlated standard normal deviates
     """
-    y1, y2 = box_muller(0, 1, N)
+    if not -1 <= r <= 1:
+        raise ValueError("correlation coefficient r must satisfy -1 <= r <= 1.")
+
+    y1, y2 = box_muller(0, 1, N, rng=rng)
     z1 = (np.sqrt(1 + r) * y1 - np.sqrt(1 - r) * y2) / np.sqrt(2)
     z2 = (np.sqrt(1 + r) * y1 + np.sqrt(1 - r) * y2) / np.sqrt(2)
     return z1, z2
 
 
-def tvalues(r, N=1):
+def tvalues(r, N=1, rng=None):
     """
     Generate correlated pairs of uniformly distributed numbers.
 
@@ -694,13 +756,14 @@ def tvalues(r, N=1):
     Vol. 6855 (2008), eq. (8)
 
     Args:
-        r: correlation coefficient of the underlying normal pair
+        r: correlation coefficient of the underlying normal pair, -1 <= r <= 1
         N: number of pairs to generate
+        rng: None for numpy's global state, or a seed, Generator, or RandomState
 
     Returns:
         pairs of correlated numbers uniform on [0, 1]
     """
-    z1, z2 = zvalues(r, N=N)
+    z1, z2 = zvalues(r, N=N, rng=rng)
     t1 = scipy.stats.norm.cdf(z1)
     t2 = scipy.stats.norm.cdf(z2)
     return t1, t2

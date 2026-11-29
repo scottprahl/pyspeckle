@@ -27,7 +27,7 @@ a small fraction of the array; a factor of 50 or more is comfortable.
 
 import numpy as np
 
-from .core import _normalize_shape
+from .core import _get_rng, _normalize_shape
 
 __all__ = (
     "create_correlated",
@@ -35,7 +35,7 @@ __all__ = (
 )
 
 
-def create_correlated(shape, mean, stdev, cl, correlation="gaussian"):
+def create_correlated(shape, mean, stdev, cl, correlation="gaussian", rng=None):
     """
     Generate a correlated Gaussian random field.
 
@@ -61,6 +61,7 @@ def create_correlated(shape, mean, stdev, cl, correlation="gaussian"):
         stdev:       standard deviation
         cl:          correlation length [pixels]
         correlation: 'gaussian' or 'exponential' autocorrelation
+        rng:         None for numpy's global state, or a seed, Generator, or RandomState
 
     Returns:
         array with the requested shape
@@ -95,7 +96,7 @@ def create_correlated(shape, mean, stdev, cl, correlation="gaussian"):
     # power spectral density; tiny negative lobes are numerical noise
     psd = np.maximum(np.fft.fftn(acf).real, 0)
 
-    white = np.fft.fftn(np.random.normal(size=dims))
+    white = np.fft.fftn(_get_rng(rng).normal(size=dims))
     field = np.fft.ifftn(white * np.sqrt(psd)).real
 
     field -= field.mean()
@@ -103,7 +104,7 @@ def create_correlated(shape, mean, stdev, cl, correlation="gaussian"):
     return mean + stdev * field / deviation
 
 
-def create_phase_screen(shape, sigma, cl, correlation="gaussian"):
+def create_phase_screen(shape, sigma, cl, correlation="gaussian", rng=None):
     """
     Generate a correlated Gaussian phase screen.
 
@@ -124,8 +125,9 @@ def create_phase_screen(shape, sigma, cl, correlation="gaussian"):
         sigma:       standard deviation of the phase [radians]
         cl:          correlation length [pixels]
         correlation: 'gaussian' or 'exponential' autocorrelation
+        rng:         None for numpy's global state, or a seed, Generator, or RandomState
 
     Returns:
         zero-mean array of phases in radians with the requested shape
     """
-    return create_correlated(shape, 0, sigma, cl, correlation=correlation)
+    return create_correlated(shape, 0, sigma, cl, correlation=correlation, rng=rng)

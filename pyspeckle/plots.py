@@ -73,10 +73,10 @@ def statistics_plot(x, initialize=True):
 
     Args:
         x:          1D or 2D speckle pattern to be analyzed
-        initialize: boolean to initialize the plot
+        initialize: create a new 2x2 figure; False draws into the current one
 
     Returns:
-        nothing
+        the matplotlib Figure drawn into
     """
     ndim = np.ndim(x)
     if ndim not in (1, 2):
@@ -136,9 +136,10 @@ def statistics_plot(x, initialize=True):
     plt.title("Speckle Contrast, K=%.3f" % (std / ave))
     plt.xlabel("Irradiance")
     plt.ylabel(r"Probability Distribution Function, $p_I(i)$")
+    return plt.gcf()
 
 
-def local_contrast_plot(x, kernel):
+def local_contrast_plot(x, kernel, initialize=True):
     """
     Create a graph showing local and global speckle contrast.
 
@@ -158,9 +159,10 @@ def local_contrast_plot(x, kernel):
     Args:
         x:       1D or 2D speckle pattern for which contrast is calculated
         kernel:  region over which contrast is to be calculated
+        initialize: create a new 2x2 figure; False draws into the current one
 
     Returns:
-        nothing
+        the matplotlib Figure drawn into
     """
     ndim = np.ndim(x)
     if ndim not in (1, 2):
@@ -168,7 +170,8 @@ def local_contrast_plot(x, kernel):
 
     C, K = local_contrast(x, kernel)
 
-    plt.subplots(2, 2, figsize=(14, 12))
+    if initialize:
+        plt.subplots(2, 2, figsize=(14, 12))
 
     plt.subplot(221)
     if ndim == 1:
@@ -200,6 +203,7 @@ def local_contrast_plot(x, kernel):
     _pdf_bar(C, 20, "PDF of Local Speckle Contrast")
     plt.xlabel("Local contrast, C")
     plt.ylabel("PDF")
+    return plt.gcf()
 
 
 def slice_plot(data, x, y, z, initialize=True, show_sqrt=True):
@@ -216,11 +220,11 @@ def slice_plot(data, x, y, z, initialize=True, show_sqrt=True):
         x: constant x slice
         y: constant y slice
         z: constant z slice
-        initialize: boolean to initialize plot
+        initialize: create a new 2x2 figure; False draws into the current one
         show_sqrt: take sqrt() of image for better visualization
 
     Returns:
-        nothing
+        the matplotlib Figure drawn into
     """
     if np.ndim(data) != 3:
         raise ValueError("slice_plot needs a 3D volume indexed as data[y, x, z].")
@@ -265,3 +269,4 @@ def slice_plot(data, x, y, z, initialize=True, show_sqrt=True):
 
     plt.subplot(2, 2, 4)
     plt.gca().axis("off")
+    return plt.gcf()

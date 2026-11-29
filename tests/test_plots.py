@@ -218,3 +218,20 @@ def test_plot_histogram_colors_are_unchanged():
     pyspeckle.local_contrast_plot(speckle, np.ones(25))
     default = plt.gcf().get_axes()[1].patches[0].get_facecolor()[:3]
     assert not np.allclose(default, 128 / 255)
+
+
+def test_plots_return_their_figure():
+    """Each plot returns the figure it drew into, new or existing."""
+    trace = pyspeckle.create_exponential(512, 4)
+    volume = pyspeckle.create_exponential((8, 8, 8), 2)
+    assert pyspeckle.statistics_plot(trace) is plt.gcf()
+    assert pyspeckle.local_contrast_plot(trace, np.ones(5)) is plt.gcf()
+    assert pyspeckle.slice_plot(volume, 1, 1, 1) is plt.gcf()
+
+
+def test_local_contrast_plot_without_initialize():
+    """initialize=False draws into the figure the caller made."""
+    fig, _ = plt.subplots(2, 2)
+    returned = pyspeckle.local_contrast_plot(pyspeckle.create_exponential(512, 4), np.ones(5), initialize=False)
+    assert returned is fig
+    assert len(plt.get_fignums()) == 1
