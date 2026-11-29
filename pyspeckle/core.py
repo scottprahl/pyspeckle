@@ -712,16 +712,18 @@ def create_decorrelating_speckle(shape, pix_per_speckle, correlation, alpha=None
     return cube, measured
 
 
-def create_strained_speckle(shape, pix_per_speckle, strain, frames, rng=None):
+def create_strained_speckle(shape, pix_per_speckle, strain, frames, defocus=0, illumination=0, na=0.1, rng=None):
     """
     Generate a sequence of image-plane speckle patterns from a straining target.
 
-    The target is a grid of surface cells, one per pixel, imaged through a
-    circular pupil.  This is subjective speckle, the geometry of section 3.1
-    of Duncan & Kirkpatrick.  In frame `k` every cell moves from `xi` to
-    `c + (1 + k*strain) * (xi - c)`, a uniform normal strain about the
-    centre `c` of the frame, and the image is formed again from the moved
-    cells.
+    The target is a grid of surface cells, one per pixel, imaged at unit
+    magnification through a telecentric system with a circular pupil.  This
+    is subjective speckle, the geometry of section 3.1 of Duncan & Kirkpatrick
+    and of section 4.2 of Yamaguchi, "Speckle displacement and decorrelation
+    in the diffraction and image fields for small object deformation," Optica
+    Acta 28, 1359-1376 (1981).  In frame `k` every cell moves from `xi` to
+    `c + (1 + k*strain) * (xi - c)`, a uniform normal strain about the centre
+    `c` of the frame, and the image is formed again from the moved cells.
 
     Each cell holds many unresolved scatterers, so its complex reflectance is
     circular Gaussian, and it moves as a unit.  Cells of unit amplitude and
@@ -731,15 +733,30 @@ def create_strained_speckle(shape, pix_per_speckle, strain, frames, rng=None):
     contrast 0.91 for a trace at four pixels per speckle.
 
     Nothing is interpolated.  Because the strain is uniform and has no shear,
-    the transform of the displaced cells separates by axis and is
-    evaluated exactly as a non-uniform discrete Fourier transform, restricted
-    to the frequencies the pupil passes.  The speckle therefore follows the
-    local surface displacement `k * strain * (x - c)`, stretching with the
-    target, and it also decorrelates slowly, because neighbouring cells
-    inside one point-spread function move relative to each other.  Both
-    effects are those described by Yamaguchi, "Speckle displacement and
-    decorrelation in the diffraction and image fields for small object
-    deformation," Optica Acta 28, 1359-1376 (1981).
+    the transform of the displaced cells separates by axis and is evaluated
+    exactly as a non-uniform discrete Fourier transform, restricted to the
+    frequencies the pupil passes.  The cells are lit by a collimated beam
+    whose phase is evaluated where each cell has moved to, and a defocused
+    image is formed by putting the paraxial defocus phase
+    `exp(i*pi*wavelength*defocus*|f|**2)` on the pupil.  This reproduces the
+    terms of Yamaguchi's eqs. (44)-(46) for uniform normal strain:
+
+    * In focus the speckle follows the local surface displacement
+      `k*strain*(x - c)`, his `A = -a_T/M`.
+    * Defocus adds a uniform displacement `defocus*k*strain*illumination`
+      along each axis, his `(ΔL/M) * ε * l_s`.  The sign of `defocus` is
+      that of the pupil phase above.  With normal illumination, the default,
+      defocus moves nothing.
+    * The speckle decorrelates because the pupil and the object spectrum
+      it samples move relative to each other.  The strain stretches the
+      spectrum, so in focus with normal illumination the field correlation
+      at the tracked position is `(1 + k*strain)**(-1/2)` per strained axis,
+      and the intensity correlation about `1 - k*|strain|`.  Oblique
+      illumination also shifts the spectrum across the pupil by
+      `k*strain*illumination`, compared with the pupil radius `na`, and
+      defocus adds a quadratic phase difference across the pupil.  This is
+      Yamaguchi's statement that image-field decorrelation is set by the
+      speckle displacement on the pupil compared with the aperture.
 
     SimSpeckle's `corr_coeff.m` is not used here.  Its deformation field is a
     constant, so it applies a uniform shift rather than a strain, and it
@@ -750,14 +767,25 @@ def create_strained_speckle(shape, pix_per_speckle, strain, frames, rng=None):
     x, which is axis 0 for a trace and axis 1, horizontal in `imshow`, for an
     image.  A tuple gives one strain per axis in the order of `shape`, so
     `(-nu * e, e)` includes a Poisson contraction.  Negative values compress.
-    The target is padded so that cells moving into view are drawn from
-    the same random surface rather than wrapping around.
+    `illumination` follows the same rule: it is the sine of the angle of
+    incidence along x, or one direction cosine of the source per axis, and
+    together they must stay below 1.  The target is padded so that cells
+    moving or blurring into view are drawn from the same random surface
+    rather than wrapping around.
+
+    The wavelength, in pixels, follows from `2 * pix_per_speckle * na`, so
+    `na` matters only when `defocus` or `illumination` is non-zero; the depth
+    of focus is then `wavelength / na**2 = 2 * pix_per_speckle / na` pixels.
+    Defocus is paraxial, so keep `na` modest.
 
     Args:
         shape:           integer or 2-tuple giving the shape of each frame
-        pix_per_speckle: number of pixels per smallest speckle, at least 2
+        pix_per_speckle: number of pixels per smallest in-focus speckle, at least 2
         strain:          strain added per frame, a number or one per axis
         frames:          number of frames; the first is unstrained
+        defocus:         distance of the observed plane from focus, in object space [pixels]
+        illumination:    direction sine of the collimated illumination, a number or one per axis
+        na:              numerical aperture of the imaging system, between 0 and 1
         rng:             None for numpy's global state, or a seed, Generator, or RandomState
 
     Returns:
@@ -778,33 +806,50 @@ def create_strained_speckle(shape, pix_per_speckle, strain, frames, rng=None):
         raise ValueError("frames must be a positive integer.")
     frames = int(frames)
 
-    if np.ndim(strain) == 0:
-        step = np.zeros(ndim)
-        step[0 if ndim == 1 else 1] = strain
-    else:
-        step = np.asarray(strain, dtype=float)
-        if step.shape != (ndim,):
-            raise ValueError("strain must be a number or have one entry per dimension of shape.")
-    _require_finite("strain", step)
+    def per_axis(name, value):
+        """Spread a scalar along x, or check that a sequence has one entry per axis."""
+        if np.ndim(value) == 0:
+            out = np.zeros(ndim)
+            out[0 if ndim == 1 else 1] = value
+        else:
+            out = np.asarray(value, dtype=float)
+            if out.shape != (ndim,):
+                raise ValueError(f"{name} must be a number or have one entry per dimension of shape.")
+        _require_finite(name, out)
+        return out
+
+    step = per_axis("strain", strain)
+    tilt = per_axis("illumination", illumination)
+    _require_finite("defocus", defocus)
+    _require_finite("na", na)
+    if not 0 < na < 1:
+        raise ValueError("na must be between 0 and 1.")
+    if np.sum(tilt**2) >= 1:
+        raise ValueError("illumination must have direction sines whose squares sum to less than 1.")
 
     total = np.max(np.abs(step)) * (frames - 1)
     if total >= 0.5:
         raise ValueError("the strain accumulated over all frames must stay below 0.5.")
 
-    # pad so that every cell that can reach the frame, within a few
-    # speckles of its edge, comes from the surface rather than a wrapped copy
-    margin = 4 * pix_per_speckle
+    wavelength = 2 * pix_per_speckle * na
+
+    # pad so that every cell that can reach the frame, within a few speckles
+    # of its edge, comes from the surface rather than a wrapped copy; defocus
+    # widens the point-spread function to na*|defocus| on each side and
+    # moves the speckle by up to |defocus|*total*|illumination|
+    margin = 4 * pix_per_speckle + abs(defocus) * (na + total * np.max(np.abs(tilt)))
     pads = [int(np.ceil((total * n / 2 + margin) / (1 - total))) for n in dims]
     sizes = [n + 2 * pad for n, pad in zip(dims, pads)]
 
-    # the pupil passes spatial frequencies out to a radius that puts
-    # pix_per_speckle pixels across the smallest speckle
+    # the pupil passes spatial frequencies out to na/wavelength, a radius
+    # that puts pix_per_speckle pixels across the smallest in-focus speckle
     freqs = []
     for size in sizes:
         radius = size / (2 * pix_per_speckle)
         freqs.append(np.arange(-int(radius), int(radius) + 1) / size)
     grids = np.meshgrid(*freqs, indexing="ij")
-    pupil = sum((g * (2 * pix_per_speckle)) ** 2 for g in grids) <= 1
+    rho2 = sum(g**2 for g in grids)
+    pupil = (rho2 * (2 * pix_per_speckle) ** 2 <= 1) * np.exp(1j * np.pi * wavelength * defocus * rho2)
 
     rng = _get_rng(rng)
     # circular Gaussian reflectance; its scale is irrelevant after normalizing
@@ -816,10 +861,12 @@ def create_strained_speckle(shape, pix_per_speckle, strain, frames, rng=None):
     cube = np.empty(dims + (frames,))
     for k in range(frames):
         forward = []
-        for size, f, e in zip(sizes, freqs, step):
+        for size, f, e, s in zip(sizes, freqs, step, tilt):
             centre = (size - 1) / 2
             moved = centre + (1 + k * e) * (np.arange(size) - centre)
-            forward.append(np.exp(-2j * np.pi * np.outer(f, moved)))
+            # the illumination phase exp(-2 pi i s x / wavelength) at the moved
+            # cell offsets the frequency at which the spectrum is sampled
+            forward.append(np.exp(-2j * np.pi * np.outer(f + s / wavelength, moved)))
 
         if ndim == 1:
             spectrum = forward[0] @ surface

@@ -1023,6 +1023,37 @@ def test_create_strained_speckle_decorrelates_with_strain():
     assert 0.5 < corr[3] < 0.99
 
 
+def test_create_strained_speckle_defaults_are_in_focus_and_normal():
+    """Optics arguments that do nothing leave the pattern unchanged, whatever the aperture."""
+    plain = pyspeckle.create_strained_speckle((40, 48), 3, 0.01, 2, rng=5)
+    explicit = pyspeckle.create_strained_speckle((40, 48), 3, 0.01, 2, defocus=0, illumination=0, na=0.4, rng=5)
+    assert np.allclose(plain, explicit)
+
+
+@pytest.mark.parametrize("defocus", [2000, -2000])
+def test_create_strained_speckle_defocus_with_oblique_light_moves_speckle(defocus):
+    """Yamaguchi eq. (46): defocus adds defocus * strain * illumination to the motion."""
+    n, k, strain, tilt = 4096, 2, 0.005, 0.5
+    trace = pyspeckle.create_strained_speckle(n, 4, strain, k + 1, defocus=defocus, illumination=tilt)
+    centre = (n - 1) / 2
+    x0 = 2048
+    expected = k * strain * (x0 - centre) + defocus * k * strain * tilt  # about +-10 pixels
+    found, _ = _shift_between(trace[:, 0], trace[:, k], x0, half=96, search=30)
+    assert abs(found - expected) <= 3
+
+
+def test_create_strained_speckle_defocus_with_normal_light_does_not_move_speckle():
+    """With normal illumination the defocus term of eq. (46) vanishes, but decorrelation grows."""
+    n, k, strain = 4096, 2, 0.005
+    sharp = pyspeckle.create_strained_speckle(n, 4, strain, k + 1)
+    blurred = pyspeckle.create_strained_speckle(n, 4, strain, k + 1, defocus=2000)
+    x0 = 2048
+    found, peak_blurred = _shift_between(blurred[:, 0], blurred[:, k], x0, half=96, search=30)
+    assert abs(found) <= 2
+    _, peak_sharp = _shift_between(sharp[:, 0], sharp[:, k], x0, half=96, search=30)
+    assert peak_blurred < peak_sharp
+
+
 @pytest.mark.parametrize("shape", [4096, (128, 128)])
 def test_create_strained_speckle_is_fully_developed(shape):
     """Gaussian surface cells give unit contrast; unit phasors would not in 1D."""
@@ -1043,10 +1074,15 @@ def test_create_strained_speckle_is_fully_developed(shape):
         {"strain": 0.2, "frames": 4},  # 0.6 accumulated
         {"strain": np.nan},
         {"frames": np.nan},
+        {"na": 0},
+        {"na": 1},
+        {"defocus": np.inf},
+        {"illumination": (0.8, 0.8)},  # not a direction
+        {"illumination": (0.1, 0.1, 0.1)},
     ],
 )
 def test_create_strained_speckle_invalid_args(kwargs):
-    """Volumes, coarse sampling, bad frame counts, and large strains raise."""
+    """Volumes, coarse sampling, bad frame counts, large strains, and bad optics raise."""
     args = {"shape": (32, 32), "pix_per_speckle": 2, "strain": 0.01, "frames": 3}
     args.update(kwargs)
     with pytest.raises(ValueError):

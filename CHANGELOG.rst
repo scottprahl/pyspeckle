@@ -69,7 +69,9 @@ New
   exact non-uniform DFT, so the speckle follows the surface and decorrelates as
   Yamaguchi, Optica Acta 28, 1359 (1981), describes.  SimSpeckle's
   ``corr_coeff.m`` is not followed: its strain is a constant shift applied by
-  interpolating the irradiance
+  interpolating the irradiance.  Optional ``defocus``, ``illumination``, and
+  ``na`` give defocused images under oblique collimated light, which add the
+  speckle motion and decorrelation of Yamaguchi's eqs. (44)-(46)
 * ``create_oct_speckle``, from SimSpeckle ``OCT_speckle3.m``: a B-scan whose
   contrast falls from 1 to 1/sqrt(2) with depth while the mean irradiance decays
   as exp(-mu_eff z).  The original's contrast dips to 1/sqrt(3) and climbs back,
