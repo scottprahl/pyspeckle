@@ -61,6 +61,7 @@ help:
 	@echo "  lint           - Run every linter (ruff, black, pylint, rst, yaml)"
 	@echo "  rcheck         - Distribution release checks"
 	@echo "  release-check  - Verify version and dated release metadata"
+	@echo "  changelog-md   - Print the newest CHANGELOG section as GitHub Markdown"
 	@echo "  black-check    - Report black formatting drift"
 	@echo "  manifest-check - Validate MANIFEST"
 	@echo "  pylint-check   - Lint python files"
@@ -103,6 +104,12 @@ dist:
 .PHONY: release-check
 release-check:
 	$(RUN) python .github/scripts/check_release.py
+
+# The newest release section of CHANGELOG.rst as GitHub Markdown, without its
+# version heading, for pasting into a GitHub release: make changelog-md | pbcopy
+.PHONY: changelog-md
+changelog-md:
+	@pandoc -f rst -t gfm --wrap=none CHANGELOG.rst | awk '/^## /{n++; next} n==1'
 
 
 .PHONY: html
