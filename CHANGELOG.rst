@@ -9,6 +9,28 @@ so the same call makes 1D, 2D, or 3D speckle.  Every public name from 0.6.1
 except ``autocorrelation``, ``statistics_plot``, and ``slice_plot`` has changed,
 and there are no backward-compatible aliases.
 
+What's new in 1.0
+~~~~~~~~~~~~~~~~~
+
+* **One API for every dimension.**  ``create_exponential`` and
+  ``create_unpolarized`` take a numpy-style shape and make 1D, 2D, or 3D
+  speckle, with any aspect ratio and any ``pix_per_speckle``
+* **Speckle that changes over time.**  Boiling, translating, and arbitrarily
+  decorrelating sequences, from Duncan & Kirkpatrick and SimSpeckle
+* **Speckle from a deforming target.**  ``create_deformed_speckle`` follows
+  Yamaguchi (1981) for translation, strain, rotation, tilt, or any
+  displacement field, under collimated or point-source light, in or out of
+  focus, at any magnification
+* **More physical models.**  Speckle from any pupil (``create_from_aperture``)
+  and OCT B-scans whose contrast falls with depth (``create_oct_speckle``)
+* **Correlated noise in any dimension.**  ``create_correlated`` and
+  ``create_phase_screen`` replace the old 1D-only routines
+* **Reproducible.**  Every generator takes ``rng``, and the notebooks and
+  README figures rebuild identically
+* **Checked against the literature.**  Results are tested against the
+  published theory, and the few places the package departs from a paper are
+  documented below
+
 Migrating from 0.6.1
 ~~~~~~~~~~~~~~~~~~~~
 
@@ -72,7 +94,10 @@ New
   surface cells are moved and the image formed again by an exact non-uniform
   DFT, so the speckle moves and decorrelates as his eqs. (44)-(46) predict.
   SimSpeckle's ``corr_coeff.m`` is not followed: its strain is a constant shift
-  applied by interpolating the irradiance
+  applied by interpolating the irradiance.  With a finite ``pupil_distance``,
+  axial motion changes the magnification by ``1 + a_z/L0``, not the doubled
+  term in Yamaguchi's eq. (40); an exact angular-spectrum simulation confirms
+  the single factor
 * ``create_oct_speckle``, from SimSpeckle ``OCT_speckle3.m``: a B-scan whose
   contrast falls from 1 to 1/sqrt(2) with depth while the mean irradiance decays
   as exp(-mu_eff z).  The original's contrast dips to 1/sqrt(3) and climbs back,
@@ -111,7 +136,10 @@ Documentation
 
 * notebooks reorganized: a new 0-Basics notebook for correlated sequences, a 1D
   notebook on fully and partially developed speckle, and 2D sections on
-  apertures, boiling, arbitrary pupils, and OCT
+  apertures, boiling, arbitrary pupils, OCT, and deformed speckle, including
+  displacement fields compared with Yamaguchi's eq. (45)
+* README gains a short example for each field under Scientific Context: SAR,
+  OCT, medical ultrasound, speckle metrology, and laser speckle contrast imaging
 * every generated-speckle plot overlays the theoretical PDF: exponential when
   polarized, gamma-2 when not
 * the notebooks no longer call correlated Gaussian noise "speckle", which is
