@@ -1,6 +1,17 @@
 cff-version: 1.2.0
 type: software
-message: If you use this software, please cite it as below.
+message: >-
+  pyspeckle generates and analyzes laser speckle in 1D, 2D, and 3D: fully and
+  partially developed speckle, speckle from any pupil, boiling, translating,
+  and decorrelating sequences, speckle from a deforming target, OCT B-scans,
+  and correlated noise. If you use it in academic, instructional, or applied
+  technical work, please cite the software and the algorithms paper it is
+  based on, D. D. Duncan and S. J. Kirkpatrick, "Algorithms for simulation of
+  speckle (laser and otherwise)," Proc. SPIE 6855, 685505 (2008),
+  https://doi.org/10.1117/12.760518. The DOI below is the all-versions DOI,
+  which resolves to the latest release; to cite the exact code you used,
+  select your release in the Zenodo Versions list and cite its
+  version-specific DOI.
 title: 'pyspeckle: Tools for objective and subjective laser speckle analysis'
 version: 1.0.0
 doi: 10.5281/zenodo.8311677
@@ -11,11 +22,22 @@ authors:
 - family-names: Prahl
   given-names: Scott
   orcid: https://orcid.org/0000-0003-1468-6851
-abstract: pyspeckle is a Python library for analyzing laser speckle patterns, with
-  support for contrast-based image metrics, histogram statistics, autocorrelation
-  (ACF), and probability distribution functions (PDF) for both objective and subjective
-  speckle fields. It is designed for research, education, and engineering applications
-  involving coherent imaging, scattering, and speckle metrology.
+abstract: >-
+  pyspeckle is a Python library for simulating and analyzing laser speckle.
+  One set of generators, each taking a numpy-style shape, makes fully and
+  partially developed speckle in 1D, 2D, and 3D, polarized or unpolarized,
+  with any speckle size and anisotropy. It also models speckle from an
+  arbitrary pupil; boiling, translating, and decorrelating sequences;
+  image-plane speckle from a target that is translated, strained, rotated,
+  tilted, or moved by any displacement field, under collimated or point-source
+  illumination, in or out of focus (following Yamaguchi, 1981); OCT B-scans
+  whose contrast falls with depth; and correlated Gaussian fields and phase
+  screens. Analysis tools compute local contrast, autocorrelation, and
+  irradiance statistics against the theoretical distributions. The generators
+  port and extend the SimSpeckle algorithms of Duncan and Kirkpatrick (2008),
+  and are tested against the published theory. It is designed for research,
+  education, and engineering applications in coherent imaging, scattering, and
+  speckle metrology.
 keywords:
 - speckle
 - objective speckle
@@ -25,6 +47,13 @@ keywords:
 - laser imaging
 - scattering
 - metrology
+- speckle simulation
+- speckle metrology
+- speckle interferometry
+- digital image correlation
+- laser speckle contrast imaging
+- optical coherence tomography
+- dynamic speckle
 preferred-citation:
   type: software
   title: 'pyspeckle: Tools for objective and subjective laser speckle analysis'
