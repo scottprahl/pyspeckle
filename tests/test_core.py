@@ -1203,6 +1203,54 @@ def test_create_deformed_speckle_axial_motion_magnifies_without_telecentricity()
         assert found == pytest.approx(axial * r / distance, abs=0.25)  # 0.7 pixels expected
 
 
+def test_brute_force_optics_confirms_axial_magnification_factor():
+    """Exact propagation through a real lens also gives a_z r / L0, not Yamaguchi's 2 a_z r / L0.
+
+    This shares nothing with create_deformed_speckle.  A 1D diffuser at L0 is
+    imaged at unit magnification by a thin lens whose aperture is the stop,
+    so the entrance pupil is at L0 as in Yamaguchi's figure 4.  The field is
+    carried by exact angular-spectrum propagation, the diffuser moves a_z
+    toward the lens, and the camera stays put.  It backs the factor used in
+    test_create_deformed_speckle_axial_motion_magnifies_without_telecentricity.
+    """
+    lam, dx, n = 1.0, 0.5, 2**14  # lengths in wavelengths
+    x = (np.arange(n) - n / 2) * dx
+    fx = np.fft.fftfreq(n, dx)
+    distance, focal = 4000.0, 2000.0  # object at 2f: magnification -1
+    camera = 1 / (1 / focal - 1 / distance)
+    stop = np.abs(x) <= 0.1 * distance  # numerical aperture 0.1
+    kz = 2 * np.pi * np.sqrt(np.maximum(1 / lam**2 - fx**2, 0)) * (np.abs(fx) < 1 / lam)
+
+    def propagate(u, z):
+        return np.fft.ifft(np.fft.fft(u) * np.exp(1j * kz * z) * (np.abs(fx) < 1 / lam))
+
+    def image(u, axial):
+        at_lens = propagate(u, distance - axial) * stop * np.exp(-1j * np.pi * x**2 / (lam * focal))
+        return np.abs(propagate(at_lens, camera)) ** 2
+
+    def lag(a, b, i0, half=60, search=30):
+        ref = a[i0 - half : i0 + half]
+        r = np.array([np.corrcoef(ref, b[i0 - half + d : i0 + half + d])[0, 1] for d in range(-search, search + 1)])
+        i = int(np.argmax(r))
+        y = r[i - 1 : i + 2]
+        return (i - search + 0.5 * (y[0] - y[2]) / (y[0] - 2 * y[1] + y[2])) * dx
+
+    rng = np.random.default_rng(0)
+    axial = 20.0  # a fifth of the depth of focus, lam / na**2
+    found, single = [], []
+    for _ in range(6):
+        # a diffuser of half-width 400 scattering into angles below 0.3, so nothing wraps
+        u = rng.normal(size=n) + 1j * rng.normal(size=n)
+        u = np.fft.ifft(np.fft.fft(u) * (np.abs(fx) < 0.3)) * (np.abs(x) < 400)
+        before, after = image(u, 0), image(u, axial)
+        for r in (-250, -150, 150, 250):  # the image of object point r is at -r
+            found.append(lag(before, after, int(round(-r / dx + n / 2))))
+            single.append(-axial * r / distance)  # -r (1 + a_z / L0) - (-r)
+    found, single = np.array(found), np.array(single)
+    factor = np.sum(found * single) / np.sum(single**2)
+    assert factor == pytest.approx(1, abs=0.15)  # 1.04 measured; eq. (40) would give 2
+
+
 @pytest.mark.parametrize("shape", [4096, (128, 128)])
 def test_create_deformed_speckle_is_fully_developed(shape):
     """Gaussian surface cells give unit contrast; unit phasors would not in 1D."""

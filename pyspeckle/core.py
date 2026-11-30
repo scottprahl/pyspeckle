@@ -863,6 +863,17 @@ def create_deformed_speckle(
     the other terms.  Defocus adds a quadratic phase difference across the
     pupil.
 
+    With a finite `pupil_distance` the generator departs from Yamaguchi in one
+    term.  Moving the target `a_z` toward the pupil moves the in-focus speckle
+    at `r` by `a_z * r / L0`, a change of magnification by `1 + a_z/L0`; his
+    eq. (40) has `2 * a_z * q / (M * L0')`, which is twice that.  Expanding the
+    path to the pupil exactly, the only term coupling `a_z` to position is
+    that magnification change, and the chief ray gives the same.  An
+    independent simulation, exact angular-spectrum propagation through a thin
+    lens with no shared code, also measures a factor of 1.04 rather than 2
+    (`test_brute_force_optics_confirms_axial_magnification_factor`).  The
+    generator therefore uses the single factor.
+
     Lengths are in object pixels, one image pixel divided by
     `|magnification|`, and the cells are one object pixel apart.  The
     wavelength in object pixels is `2 * pix_per_speckle * na /
