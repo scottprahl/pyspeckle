@@ -49,13 +49,14 @@ pyspeckle
 **Explore**        |lite-badge|
 =================  =====================================================================
 
-Shine a laser on a wall, a sheet of paper, or a patch of skin and the spot
-breaks into a grainy pattern of bright and dark points.  That is speckle: light
-scattered by a rough surface or a turbid medium interferes with itself, and
-the random path lengths turn into random brightness.  The same physics makes
-the grain in radar, ultrasound, and OCT images.  In some fields speckle is
-noise to be suppressed; in others, such as speckle metrology and laser speckle
-contrast imaging, it is the measurement itself.
+Speckle is the random interference pattern formed whenever a coherent wave is
+the sum of many contributions with random phases.  Its statistics are fixed
+by that construction: a circular Gaussian field, exponential irradiance, and a
+speckle size set by the aperture through which the field is observed.  The
+same statistics therefore govern laser, SAR, ultrasound, and OCT imaging.  In
+some of these, speckle is noise that limits resolution; in others, such as
+speckle metrology and laser speckle contrast imaging, its motion and
+decorrelation are the measurement.
 
 **pyspeckle** simulates speckle with known statistics, so you can develop and
 test the algorithms that remove it or rely on it, and it measures the same
