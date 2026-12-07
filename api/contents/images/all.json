@@ -2,11 +2,11 @@
   "content": [
     {
       "content": null,
-      "created": "2026-11-30T00:59:12.589026Z",
+      "created": "2026-12-07T21:27:01.229254Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
-      "last_modified": "2026-11-30T00:59:12.589026Z",
+      "last_modified": "2026-12-07T21:27:01.229254Z",
       "mimetype": "image/png",
       "name": "speckle.png",
       "path": "images/speckle.png",
@@ -15,11 +15,11 @@
       "writable": true
     }
   ],
-  "created": "2026-11-30T00:59:14.778734Z",
+  "created": "2026-12-07T21:27:03.808542Z",
   "format": "json",
   "hash": null,
   "hash_algorithm": null,
-  "last_modified": "2026-11-30T00:59:14.778829Z",
+  "last_modified": "2026-12-07T21:27:03.808664Z",
   "mimetype": null,
   "name": "images",
   "path": "images",

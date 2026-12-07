@@ -5,19 +5,19 @@
         {
           "comment_text": "",
           "digests": {
-            "md5": "7ec7d5d0d113bd58c0f5f5d7d96f676c",
-            "sha256": "a1f3456fc192bfa4610af63b7c1850463d75e857f8a025556eb2d35a4f4f900d"
+            "md5": "494a50f5d6fd71f2d5668875c904b49f",
+            "sha256": "7379ec1024bf5b4a948c04c2f3380f6ccab382a164fdf332106bc10453f98d7b"
           },
           "downloads": -1,
           "filename": "pyspeckle-1.0.0-py3-none-any.whl",
           "has_sig": false,
-          "md5_digest": "7ec7d5d0d113bd58c0f5f5d7d96f676c",
+          "md5_digest": "494a50f5d6fd71f2d5668875c904b49f",
           "packagetype": "bdist_wheel",
           "python_version": "py3",
           "requires_python": ">=3.11",
-          "size": 31502,
-          "upload_time": "2026-11-30T00:59:11.230506Z",
-          "upload_time_iso_8601": "2026-11-30T00:59:11.230506Z",
+          "size": 32990,
+          "upload_time": "2026-12-07T21:26:59.624063Z",
+          "upload_time_iso_8601": "2026-12-07T21:26:59.624063Z",
           "url": "./pyspeckle-1.0.0-py3-none-any.whl",
           "yanked": false,
           "yanked_reason": null
