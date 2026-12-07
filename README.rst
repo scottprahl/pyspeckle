@@ -416,9 +416,6 @@ speckle (laser and otherwise). In V. V. Tuchin & L. V. Wang (Eds.),
 *Complex Dynamics and Fluctuations in Biomedical Photonics V*, Proceedings of
 SPIE **6855**, 685505. https://doi.org/10.1117/12.760518
 
-Speckle from a deforming target
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
 Yamaguchi, I. (1981). Speckle displacement and decorrelation in the
 diffraction and image fields for small object deformation. *Optica Acta*,
 **28**\ (10), 1359–1376. https://doi.org/10.1080/713820454
