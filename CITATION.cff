@@ -1,18 +1,9 @@
 cff-version: 1.2.0
 type: software
 message: >-
-  pyspeckle generates and analyzes laser speckle in 1D, 2D, and 3D: fully and
-  partially developed speckle, speckle from any pupil, boiling, translating,
-  and decorrelating sequences, speckle from a deforming target, OCT B-scans,
-  and correlated noise. If you use it in academic, instructional, or applied
-  technical work, please cite the software and the algorithms paper it is
-  based on, D. D. Duncan and S. J. Kirkpatrick, "Algorithms for simulation of
-  speckle (laser and otherwise)," Proc. SPIE 6855, 685505 (2008),
-  https://doi.org/10.1117/12.760518. The DOI below is the all-versions DOI,
-  which resolves to the latest release; to cite the exact code you used,
-  select your release in the Zenodo Versions list and cite its
-  version-specific DOI.
-title: 'pyspeckle: Tools for objective and subjective laser speckle analysis'
+  Please cite the version of pyspeckle you used. Its DOI appears in Zenodo's Versions
+  list. The DOI in this file covers all versions.
+itle: 'pyspeckle: Tools for objective and subjective laser speckle analysis'
 version: 1.0.0
 doi: 10.5281/zenodo.8311677
 url: https://doi.org/10.5281/zenodo.8311677

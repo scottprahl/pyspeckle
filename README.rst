@@ -91,17 +91,46 @@ A short example for each field is given under `Examples by field`_ below.
 Representative Outputs
 ----------------------
 
+Each figure below comes from the few lines of code under it.
+``statistics_plot`` draws the pattern, its histogram on linear and log axes,
+and its power spectrum, and reports the contrast, which is 1 for fully
+developed speckle.
+
 1D speckle
 ~~~~~~~~~~
 
-.. image:: https://raw.githubusercontent.com/scottprahl/pyspeckle/main/docs/images/oneD_example.png
-   :alt: synthetic 1D speckle intensity profile
+.. code-block:: python
+
+   import matplotlib.pyplot as plt
+   import pyspeckle
+
+   # 2000 samples with 4 samples across the smallest speckle
+   speckle = pyspeckle.create_exponential(2000, 4, rng=0)
+   pyspeckle.statistics_plot(speckle)
+   plt.show()
+
+.. image:: https://raw.githubusercontent.com/scottprahl/pyspeckle/main/docs/images/oneD_speckle.png
+   :alt: a synthetic 1D speckle trace with its histogram, power spectrum, and contrast
 
 2D speckle
 ~~~~~~~~~~
 
+.. code-block:: python
+
+   import matplotlib.pyplot as plt
+   import pyspeckle
+
+   # a 201 x 201 image with 2 pixels across the smallest speckle
+   speckle = pyspeckle.create_exponential((201, 201), 2, rng=0)
+   pyspeckle.statistics_plot(speckle)
+   plt.show()
+
 .. image:: https://raw.githubusercontent.com/scottprahl/pyspeckle/main/docs/images/twoD_speckle.png
-   :alt: simulated 2D speckle field
+   :alt: a simulated 2D speckle image with its histogram, power spectrum, and contrast
+
+Only the shape changed between the two: an integer gives a trace, a pair of
+integers an image, and three integers a volume.  The second argument,
+``pix_per_speckle``, sets the speckle size; 2 is the Nyquist limit.
 
 Documentation
 -------------
@@ -144,6 +173,12 @@ Quick start
 
    pyspeckle.statistics_plot(speckle)
    plt.show()
+
+New to the library?  `How pyspeckle fits together
+<https://pyspeckle2.readthedocs.io/en/latest/architecture.html>`_ explains, with
+diagrams, how every generator makes speckle, how the modules and functions
+relate, and the conventions they share.  Then work through the notebooks, in
+order: Basics, 1D, 2D, and 3D.
 
 
 Examples by field

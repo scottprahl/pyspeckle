@@ -5,9 +5,10 @@
    :titlesonly:
 
 .. toctree::
-   :caption: Basics
+   :caption: Getting started
    :hidden:
 
+   architecture
    0-Basics.ipynb
 
 .. toctree::

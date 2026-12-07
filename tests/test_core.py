@@ -846,6 +846,22 @@ def test_local_contrast_accepts_boolean_kernel():
     assert C.shape == (60, 60)
 
 
+@pytest.mark.parametrize("shape, window", [((50,), (5,)), ((40, 30), (10, 3)), ((20, 18, 16), (3, 4, 5))])
+def test_local_contrast_of_solid_window_needs_no_fft(shape, window, monkeypatch):
+    """A window of ones is summed directly, because the FFT has failed in Safari."""
+    x = np.random.randint(1, 256, size=shape).astype(float)
+    windows = np.lib.stride_tricks.sliding_window_view(x, window)
+    axes = tuple(range(len(shape), 2 * len(shape)))
+    expected = windows.std(axis=axes, ddof=1) / windows.mean(axis=axes)
+
+    def fail(*_args, **_kwargs):
+        raise AssertionError("correlate should not be called")
+
+    monkeypatch.setattr("scipy.signal.correlate", fail)
+    C, _ = pyspeckle.local_contrast(x, np.ones(window))
+    np.testing.assert_allclose(C, expected)
+
+
 def test_local_contrast_of_zero_region_is_nan_without_warning():
     """A zero-mean window has no contrast; it gives NaN and no RuntimeWarning."""
     with warnings.catch_warnings():

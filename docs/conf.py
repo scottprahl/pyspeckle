@@ -4,6 +4,7 @@ Sphinx configuration for pyspeckle documentation.
 Uses:
 - sphinx.ext.napoleon for Google-style docstrings
 - nbsphinx for rendering Jupyter notebooks (pre-executed; no execution on RTD)
+- sphinxcontrib.mermaid for the diagrams in architecture.rst
 """
 
 from importlib.metadata import version as pkg_version
@@ -21,6 +22,7 @@ extensions = [
     "sphinx.ext.mathjax",
     "sphinx_automodapi.automodapi",
     "nbsphinx",
+    "sphinxcontrib.mermaid",
 ]
 
 napoleon_use_param = False

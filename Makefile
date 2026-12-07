@@ -40,7 +40,7 @@ PYLINT_TARGETS  := $(PACKAGE)/*.py tests/*.py .github/scripts/*.py
 BLACK_TARGETS   := $(PYLINT_TARGETS)
 YAML_TARGETS    := .github/workflows/citation.yaml .github/workflows/pypi.yaml .github/workflows/test.yaml
 RST_TARGETS     := README.rst CHANGELOG.rst $(DOCS_DIR)/index.rst $(DOCS_DIR)/changelog.rst
-RST_AUTOMODAPI  := $(DOCS_DIR)/$(PACKAGE).rst
+RST_AUTOMODAPI  := $(DOCS_DIR)/$(PACKAGE).rst $(DOCS_DIR)/architecture.rst
 
 .PHONY: help
 help:
@@ -174,7 +174,7 @@ yaml-check:
 .PHONY: rst-check
 rst-check:
 	@$(RUN) rstcheck $(RST_TARGETS)
-	@$(RUN) rstcheck --ignore-directives automodapi $(RST_AUTOMODAPI)
+	@$(RUN) rstcheck --ignore-directives automodapi,mermaid $(RST_AUTOMODAPI)
 
 .PHONY: ruff-check
 ruff-check:

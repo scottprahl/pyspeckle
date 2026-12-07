@@ -1216,6 +1216,29 @@ def _sqrt_matrix(x):
     return y.astype(int)
 
 
+def _window_sum(x, kernel):
+    """
+    Sum an array over every valid position of a window of zeros and ones.
+
+    A window of all ones is summed one axis at a time.  That avoids the FFT
+    inside `scipy.signal.correlate`, which has intermittently returned all zeros
+    in Safari under JupyterLite and made every local contrast infinite.
+
+    Args:
+        x:      array of floats
+        kernel: zeros and ones, with as many dimensions as x
+
+    Returns:
+        array of sums, M-N+1 long on each axis
+    """
+    if not np.all(kernel == 1) or any(n > m for n, m in zip(kernel.shape, x.shape)):
+        return scipy.signal.correlate(x, kernel, mode="valid")
+
+    for axis, n in enumerate(kernel.shape):
+        x = np.lib.stride_tricks.sliding_window_view(x, n, axis=axis).sum(axis=-1)
+    return x
+
+
 def local_contrast(x, kernel):
     """
     Calculate local speckle contrast over a sliding window.
@@ -1264,8 +1287,8 @@ def local_contrast(x, kernel):
         K = np.std(x) / np.mean(x)
 
     # local mean and the summed square over the kernel
-    mu_x = scipy.signal.correlate(x, kernel, mode="valid") / Nk
-    sum_sq = scipy.signal.correlate(x**2, kernel, mode="valid")
+    mu_x = _window_sum(x, kernel) / Nk
+    sum_sq = _window_sum(x**2, kernel)
 
     # the unbiased sample variance, as in the SimSpeckle original; dividing by
     # Nk instead would bias the contrast low by sqrt(Nk/(Nk-1)), which is 12%
