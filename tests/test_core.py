@@ -207,6 +207,20 @@ def test_exponential_2D_polarization_values():
         assert np.max(result) <= 1.0
 
 
+@pytest.mark.parametrize("shape", [256, (48, 64), (16, 16, 16)])
+@pytest.mark.parametrize("polarization", [0, 0.5])
+def test_partial_polarization_mixes_before_normalizing(shape, polarization):
+    """
+    One still frame of translating speckle is the same pattern.
+
+    Scaling each polarization by its own maximum before mixing gives them
+    unequal means, and so a degree of polarization other than the one asked for.
+    """
+    still = pyspeckle.create_translating_speckle(shape, 2, 0, 1, polarization=polarization, rng=0)
+    pattern = pyspeckle.create_exponential(shape, 2, polarization=polarization, rng=0)
+    assert np.allclose(pattern, still[..., 0], atol=1e-12)
+
+
 def test_create_unpolarized_matches_zero_polarization():
     """The wrapper is exactly create_exponential(..., polarization=0)."""
     np.random.seed(3)
@@ -272,6 +286,9 @@ def test_alpha_stretches_the_same_axis_in_2D_and_3D():
         {"shape": 1},
         {"shape": 8.5},
         {"shape": (8.5,)},
+        {"shape": None},  # neither a number nor a sequence
+        {"shape": True},  # a bool is an int, but not a size
+        {"pix_per_speckle": "two"},  # not a number at all
         {"alpha": 2},  # anisotropy is meaningless along a line
         {"beta": 2},
         {"aperture": "ellipse"},  # a 1D aperture is always a segment
@@ -509,6 +526,13 @@ def test_box_muller_moments():
     for y in (y1, y2):
         assert abs(np.mean(y) - 3) < 0.05
         assert abs(np.std(y) - 2) < 0.05
+
+
+@pytest.mark.parametrize("N", [0, -1, 2.5])
+def test_box_muller_invalid_N(N):
+    """The number of pairs must be a positive integer."""
+    with pytest.raises(ValueError):
+        pyspeckle.box_muller(0, 1, N=N)
 
 
 def test_box_muller_pair_is_independent():
@@ -837,6 +861,15 @@ def test_local_contrast_rejects_weighted_kernel():
     """The unbiased correction only makes sense for a 0/1 window."""
     with pytest.raises(ValueError):
         pyspeckle.local_contrast(np.ones((8, 8)), np.full((3, 3), 0.5))
+
+
+def test_local_contrast_of_a_disc_matches_direct_windows():
+    """A window that is not solid still gives the sample deviation over the mean of its pixels."""
+    x = pyspeckle.create_exponential((12, 15), 2)
+    disc = np.hypot(*np.ogrid[-2:3, -2:3]) <= 2
+    found, _ = pyspeckle.local_contrast(x, disc)
+    windows = [[x[i : i + 5, j : j + 5][disc] for j in range(11)] for i in range(8)]
+    assert np.allclose(found, [[w.std(ddof=1) / w.mean() for w in row] for row in windows])
 
 
 def test_local_contrast_accepts_boolean_kernel():
@@ -1179,6 +1212,25 @@ def test_create_deformed_speckle_moves_as_yamaguchi_eq_45(kwargs, displacement, 
         assert np.abs(expected).max() > 0.5  # every case moves something
         found = _shift_2d(cube[..., 0], cube[..., 1], y0, x0)
         assert np.all(np.abs(found - expected) < 0.5)
+
+
+def test_create_deformed_speckle_displacement_may_include_out_of_plane_motion():
+    """A displacement function that returns the a_z of a tilt reproduces `tilt` itself."""
+    sy, sx = 0.002, -0.003
+    args = {"shape": (32, 32), "pix_per_speckle": 4, "frames": 3, "defocus": 300, "rng": 0}
+    tilted = pyspeckle.create_deformed_speckle(tilt=(sy, sx), **args)
+    moved = pyspeckle.create_deformed_speckle(
+        displacement=lambda k, y, x: (0 * y, 0 * x, k * (sy * y + sx * x)), **args
+    )
+    assert not np.allclose(tilted[..., 0], tilted[..., 2], atol=1e-3)
+    assert np.allclose(tilted, moved, atol=1e-10)
+
+
+def test_phasor_rows_of_a_single_frequency():
+    """One frequency has no spacing to step by, and still gives its row of phasors."""
+    x = np.array([0.0, 1.0, 2.5])
+    rows = pyspeckle.core._phasor_rows(np.array([0.2]), x)  # pylint: disable=protected-access
+    assert np.allclose(rows, [np.exp(-2j * np.pi * 0.2 * x)])
 
 
 def test_create_deformed_speckle_follows_an_arbitrary_displacement_field():

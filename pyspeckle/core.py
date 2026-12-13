@@ -226,23 +226,24 @@ def _speckle_from_mask(mask, dims, polarization=1, rng=None):
         array with the requested shape
     """
     rng = _get_rng(rng)
+    crop = tuple(slice(None, n) for n in dims)
+
+    def pattern():
+        """Irradiance from one draw of random phases, not normalized."""
+        # phases uniformly distributed from 0 to 2*pi
+        phase = 2 * np.pi * rng.random(mask.shape)
+        x = np.exp(1j * phase) * mask
+
+        # take the FFT, extract the requested corner, and square it
+        return abs(np.fft.fftshift(np.fft.fftn(x))[crop]) ** 2
+
+    y = pattern()
     if polarization < 1:
-        y1 = _speckle_from_mask(mask, dims, polarization=1, rng=rng)
-        y2 = _speckle_from_mask(mask, dims, polarization=1, rng=rng)
-        return 0.5 * (1 + polarization) * y1 + 0.5 * (1 - polarization) * y2
+        # mix before normalizing: the two patterns must have equal expected
+        # means, and dividing each by its own maximum would upset that
+        y = 0.5 * (1 + polarization) * y + 0.5 * (1 - polarization) * pattern()
 
-    # phases uniformly distributed from 0 to 2*pi
-    phase = 2 * np.pi * rng.random(mask.shape)
-    x = np.exp(1j * phase) * mask
-
-    # take the FFT and square it
-    x = np.fft.fftshift(np.fft.fftn(x))
-    x = abs(x) ** 2
-
-    # extract the requested corner and normalize
-    y = x[tuple(slice(None, n) for n in dims)]
-    ymax = np.max(y) or 1
-    return y / ymax
+    return y / (np.max(y) or 1)
 
 
 def _aperture_mask(dims, pix_per_speckle, alpha, beta, aperture):
@@ -620,7 +621,7 @@ def _copula_table():
     `2*pi*Phi(Z)`, and the speckle they make has intensity correlation
     `|E[exp(2*pi*i*(Phi(Z1) - Phi(Z2)))]|**2`.  Duncan & Kirkpatrick
     approximate this as `exp(-(2*pi)**2 * (1 - r) / 6)`, their eq. (12),
-    which is off by up to 0.012.  The expectation is computed here instead,
+    which is off by up to 0.015.  The expectation is computed here instead,
     by Gauss-Hermite quadrature, which has converged by 40 nodes.
 
     Returns:
