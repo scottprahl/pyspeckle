@@ -4,7 +4,7 @@ message: >-
   Please cite the version of pyspeckle you used. Its DOI appears in Zenodo's Versions
   list. The DOI in this file covers all versions.
 itle: 'pyspeckle: Tools for objective and subjective laser speckle analysis'
-version: 1.0.0
+version: 1.1.0
 doi: 10.5281/zenodo.8311677
 url: https://doi.org/10.5281/zenodo.8311677
 repository-code: https://github.com/scottprahl/pyspeckle
@@ -49,7 +49,7 @@ preferred-citation:
   type: software
   title: 'pyspeckle: Tools for objective and subjective laser speckle analysis'
   year: 2026
-  version: 1.0.0
+  version: 1.1.0
   doi: 10.5281/zenodo.8311677
   url: https://doi.org/10.5281/zenodo.8311677
   authors:

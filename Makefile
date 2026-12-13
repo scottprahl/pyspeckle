@@ -1,7 +1,7 @@
 PACKAGE         := pyspeckle
 GITHUB_USER     := scottprahl
 
-PY_VERSION      ?= 3.14
+PY_VERSION      ?= 3.15
 UV              ?= uv
 RUN             := $(UV) run --extra dev
 RUN_DOCS        := $(UV) run --extra docs
@@ -29,7 +29,9 @@ HOST            := 127.0.0.1
 PORT            := 8000
 
 PYTEST_OPTS     := -q
-UNIT_TESTS      := tests --ignore=tests/test_all_notebooks.py
+VERIFY_TESTS    := tests/test_verification.py
+# notebook and verification tests have their own targets, note-test and physverify
+UNIT_TESTS      := tests --ignore=tests/test_all_notebooks.py --ignore=$(VERIFY_TESTS)
 # terminal report only -- deliberately no --cov-report=html
 COV_OPTS        := --cov=$(PACKAGE) --cov-report=term-missing
 SPHINX_OPTS     := -T -E -b html -d $(DOCS_DIR)/_build/doctrees -D language=en
@@ -56,6 +58,7 @@ help:
 	@echo "  test           - Run pytest on python files"
 	@echo "  coverage       - Run pytest with a terminal coverage report"
 	@echo "  note-test      - Test all notebooks for errors"
+	@echo "  physverify     - Check the numerics against independent references"
 	@echo ""
 	@echo "Lint/QA"
 	@echo "  lint           - Run every linter (ruff, black, pylint, rst, yaml)"
@@ -96,14 +99,20 @@ coverage:
 note-test:
 	$(RUN) pytest --verbose tests/test_all_notebooks.py
 
+# local only: the file skips itself when CI is set
+.PHONY: physverify
+physverify:
+	$(RUN) pytest $(PYTEST_OPTS) $(VERIFY_TESTS)
+
 .PHONY: dist
 dist:
 	@$(RMR) build dist
 	$(RUN) python -m build
 
+# The script needs only the standard library, so skip creating .venv for it.
 .PHONY: release-check
 release-check:
-	$(RUN) python .github/scripts/check_release.py
+	@$(UV) run --no-project python .github/scripts/check_release.py
 
 # The newest release section of CHANGELOG.rst as GitHub Markdown, without its
 # version heading, for pasting into a GitHub release: make changelog-md | pbcopy
@@ -188,19 +197,24 @@ manifest-check:
 pyroma-check:
 	$(RUN) python -m pyroma -d .
 
+# Cheapest first, so that a mistake surfaces before the slow builds.  The
+# version check precedes realclean because it needs no environment, and venv
+# follows it so that everything runs on PY_VERSION.  There is no dist step
+# because lite depends on dist and leaves the sdist and wheel in place.
 .PHONY: rcheck
 rcheck:
 	@echo "Running all release checks..."
 	@$(MAKE) release-check
 	@$(MAKE) realclean
+	@$(MAKE) venv
 	@$(MAKE) lint
 	@$(MAKE) manifest-check
 	@$(MAKE) pyroma-check
+	@$(MAKE) test
+	@$(MAKE) physverify
+	@$(MAKE) note-test
 	@$(MAKE) html
 	@$(MAKE) lite
-	@$(MAKE) dist
-	@$(MAKE) test
-	@$(MAKE) note-test
 	@echo "✅ Release checks complete"
 
 .PHONY: lite

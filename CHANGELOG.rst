@@ -1,6 +1,26 @@
 Changelog
 =========
 
+1.1.0 (13 Dec 2026)
+-------------------
+
+* ``create_exponential``, ``create_from_aperture``, and ``create_unpolarized``
+  did not deliver the requested ``polarization`` when it was below one.  Each of
+  the two patterns was divided by its own maximum before mixing, so their means
+  differed; asking for 0.5 gave anything from about 0.25 to 0.7.  They are now
+  mixed first and normalized once.  Seeded results with ``polarization < 1``
+  change, and their maximum is now exactly one; ``polarization=1`` is unchanged
+* the error in Duncan & Kirkpatrick's eq. (12) is 0.015, not 0.012
+* new ``tests/test_verification.py`` checks the numerics against references
+  derived outside the package: exact results, conservation, convergence order,
+  and ensemble statistics.  It runs only locally and is skipped on CI
+* add ``physverify`` to the ``dev`` extra and a ``make physverify`` target that
+  runs these tests; ``make rcheck`` calls it
+* ``make rcheck`` tests before the slow documentation builds, builds the package
+  once rather than twice, and always uses the Python version of ``make venv``
+* ``make release-check`` also requires the newest CHANGELOG section to be dated
+  and to match the package version
+
 1.0.0 (29 Nov 2026)
 -------------------
 
@@ -85,7 +105,7 @@ New
 * ``create_decorrelating_speckle``, the Gaussian copula of Duncan & Kirkpatrick
   section 2.3: frames with any chosen sequence of correlations to a reference.
   It inverts the exact phase-to-speckle correlation rather than the paper's
-  eq. (12), which is off by up to 0.012
+  eq. (12), which is off by up to 0.015
 * ``create_deformed_speckle``: image-plane speckle from a deforming target,
   following Yamaguchi, Optica Acta 28, 1359 (1981).  The target may be
   translated, strained (including shear), rotated, tilted, or moved by any

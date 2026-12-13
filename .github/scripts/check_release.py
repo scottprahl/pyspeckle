@@ -25,6 +25,7 @@ def check_release(tag=None):
     )
     citation = Path("CITATION.cff").read_text(encoding="utf-8")
     readme = Path("README.rst").read_text(encoding="utf-8")
+    changelog = Path("CHANGELOG.rst").read_text(encoding="utf-8")
 
     cited_version = _match(r"^version:\s*['\"]?([^\s'\"]+)", citation, "CITATION.cff version")
     preferred_version = _match(r"^  version:\s*['\"]?([^\s'\"]+)", citation, "preferred-citation version")
@@ -32,6 +33,13 @@ def check_release(tag=None):
     bibtex_version = _match(r"^\s+version\s*=\s*\{([^}]+)\}", readme, "README BibTeX version")
     if any(value != version for value in (cited_version, preferred_version, readme_version, bibtex_version)):
         raise ValueError(f"citation and README versions must all match package version {version}")
+
+    # the first heading underlined with dashes is the newest release, and must be dated
+    newest = _match(r"^(\S.*)\n-{3,}$", changelog, "CHANGELOG.rst section")
+    changelog_version = _match(r"^(\S+) \(\d{1,2} [A-Z][a-z]+ \d{4}\)$", newest, "date of newest CHANGELOG.rst section")
+    if changelog_version != version:
+        raise ValueError(f"newest CHANGELOG.rst section {changelog_version} must match package version {version}")
+
     if tag is not None and tag != version:
         raise ValueError(f"release tag {tag!r} must match package version {version!r}")
     print(f"Release versions match {version}.")
