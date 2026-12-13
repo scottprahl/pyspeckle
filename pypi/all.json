@@ -1,24 +1,24 @@
 {
   "pyspeckle": {
     "releases": {
-      "1.0.0": [
+      "1.1.0": [
         {
           "comment_text": "",
           "digests": {
-            "md5": "494a50f5d6fd71f2d5668875c904b49f",
-            "sha256": "7379ec1024bf5b4a948c04c2f3380f6ccab382a164fdf332106bc10453f98d7b"
+            "md5": "0e5a676f93c31267159a8cc6d30d425d",
+            "sha256": "d81e3eefa96a737a2f0ac954974eae21b91690850675f329c8be9f1a9253a3e6"
           },
           "downloads": -1,
-          "filename": "pyspeckle-1.0.0-py3-none-any.whl",
+          "filename": "pyspeckle-1.1.0-py3-none-any.whl",
           "has_sig": false,
-          "md5_digest": "494a50f5d6fd71f2d5668875c904b49f",
+          "md5_digest": "0e5a676f93c31267159a8cc6d30d425d",
           "packagetype": "bdist_wheel",
           "python_version": "py3",
           "requires_python": ">=3.11",
-          "size": 32990,
-          "upload_time": "2026-12-07T21:26:59.624063Z",
-          "upload_time_iso_8601": "2026-12-07T21:26:59.624063Z",
-          "url": "./pyspeckle-1.0.0-py3-none-any.whl",
+          "size": 33054,
+          "upload_time": "2026-12-13T23:41:50.774242Z",
+          "upload_time_iso_8601": "2026-12-13T23:41:50.774242Z",
+          "url": "./pyspeckle-1.1.0-py3-none-any.whl",
           "yanked": false,
           "yanked_reason": null
         }
