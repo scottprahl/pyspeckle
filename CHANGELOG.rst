@@ -13,6 +13,7 @@ Changelog
 * require 100% branch coverage, and run the lint and coverage jobs with Python 3.15
 * replace the notebook test with a simpler MIT-licensed one, and test the notebooks in parallel
 * ``make release-check`` also checks that the version is newer than every release
+* test on Linux for each push, and on Linux, macOS, and Windows before a release, with the same workflow files as other packages
 
 1.1.0 (2026-12-13)
 ------------------

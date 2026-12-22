@@ -1,75 +1,74 @@
 # yamllint disable rule:truthy
 ---
-name: Test
+name: test
+
+# Runs on Linux for every push and pull request.  Run it by hand before a
+# release to test on macOS and Windows too: gh workflow run test.yaml
+#
+# DO NOT EDIT: this file comes from the repo-baseline skill.  Everything that
+# depends on the package is a setting in the Makefile.
 
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
-  release:
-    types: [published]
-  workflow_dispatch:  # allow manual triggering
+  workflow_dispatch:
+
+# a newer push replaces an unfinished run
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
-  test:
-    name: test ${{ matrix.os }} py${{ matrix.python-version }}
-    runs-on: ${{ matrix.os }}
-
-    strategy:
-      fail-fast: false  # let every platform report, don't cancel siblings
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        python-version: ["3.11", "3.15"]
-
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python-version }}
+      - name: Checkout sources
+        uses: actions/checkout@v7
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v9.0.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
-      # shell: bash gives the same line continuation on all three runners
-      # --extra dev matches `make test`, so CI resolves the same set of
-      # dependencies that the Makefile does locally
-      - name: Test with pytest
-        shell: bash
-        run: |
-          uv run --python ${{ matrix.python-version }} --extra dev \
-            pytest tests --ignore=tests/test_all_notebooks.py \
-            --ignore=tests/test_physverify.py
+      - name: Run every linter, even if one fails
+        run: make -k lint manifest-check pyroma-check
 
   coverage:
-    name: coverage
+    name: Coverage
     runs-on: ubuntu-latest
     permissions:
       contents: write  # publishes the README badge to the badges branch
 
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout sources
+        uses: actions/checkout@v7
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v9.0.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
       - name: Measure coverage
-        env:
-          UV_PYTHON: "3.15"
         run: make coverage
+
+      - name: Upload the HTML report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-html
+          path: htmlcov/
+          retention-days: 14
 
       # The README badge reads a shields.io endpoint file from the orphan
       # `badges` branch.  It is published only from main.
       - name: Publish the coverage badge
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          UV_PYTHON: "3.15"
         run: |
           pct=$(uv run --extra dev coverage report --format=total \
             --fail-under=0)
@@ -99,23 +98,33 @@ jobs:
           git commit -q -m "Coverage badge: ${pct}%"
           git push --force origin badges
 
-  lint:
-    name: lint
-    runs-on: ubuntu-latest
-
+  test:
+    name: Python ${{ matrix.python-version }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch'
+          && '["ubuntu-latest", "macos-latest", "windows-latest"]'
+          || '["ubuntu-latest"]') }}
+        python-version: ["3.11", "3.15"]
+    defaults:
+      run:
+        shell: bash
+    env:
+      MPLBACKEND: Agg  # never open a window
     steps:
-      - uses: actions/checkout@v7
+      - name: Keep unix line endings on Windows
+        run: git config --global core.autocrlf false
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.15'
+      - name: Checkout sources
+        uses: actions/checkout@v7
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v9.0.0
-        with:
-          enable-cache: true
+        uses: astral-sh/setup-uv@v10.4.2
 
-      # the same target used locally: ruff, black, pylint, rstcheck, yamllint
-      - name: Run every linter
-        run: make lint
+      - name: Build
+        run: uv build
+
+      - name: Test the built wheel
+        run: make wheel-test-${{ matrix.python-version }}
