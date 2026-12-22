@@ -59,6 +59,7 @@ dev = [
   # Testing
   "pytest",
   "pytest-cov",
+  "pytest-xdist",
   "physverify",
   "imageio",
   "requests",
@@ -72,15 +73,16 @@ dev = [
   "black[jupyter]",
 
   # Release / packaging checks
-  # setuptools is not listed: check-manifest and pyroma both require it, and the
-  # backend is installed by build isolation, so an explicit pin adds nothing
   "build",
   "check-manifest",
   "libarchive-c",
+  "setuptools",
+  "twine",
   "pyyaml",
 
   # Notebooks (local JupyterLab workflows)
   "jupyterlab",
+  "nbclient",
   "nbconvert",
   "nbformat",
 ]
@@ -123,10 +125,19 @@ lint.select = ["D", "E", "F", "W"]
 lint.ignore = ["D200", "D212", "F403"]
 lint.pydocstyle.convention = "google"
 
+[tool.coverage.run]
+source = ["pyspeckle"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 100
+
 [tool.check-manifest]
 ignore = [
   ".readthedocs.yaml",
   "Makefile",
+  "common.mk",
   "jupyter_lite_config.json",
   "docs/*",
   "docs/**/*",

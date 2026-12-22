@@ -1,33 +1,49 @@
-Releasing a new version
+Releasing a new version (X.Y.Z)
 
-# Make the final CHANGELOG.rst changes. For a new version, also update
-# pyspeckle/__init__.py, both version fields in CITATION.cff, and the README
-# prose and BibTeX versions. The citation workflow sets the actual release
-# date and citation years after the GitHub release is published.
+# 1. set __version__ in pyspeckle/__init__.py
 
-# Check the final tree before committing or tagging.
+# 2. make the top entry in CHANGELOG.rst "X.Y.Z (unreleased)"
+#    list any changed results or dropped python versions first
+  git log --oneline $(git describe --tags --abbrev=0)..HEAD
+
+# 3. write version and today's date to CITATION.cff, README.rst, and CHANGELOG.rst
+  make citation
+
+# 4. run all release checks, this also builds the JupyterLite site
+#    new files must be added to git first
+#    release-check fails if the version is not newer than every tag on github
   make rcheck
 
-# Review the diff and commit all release changes, including fixes and metadata.
-  git diff --check
-  git status --short
-  git add -A
-  git commit -m 'Prepare <version> release'
+# 5. commit so that the tag contains the correct citation
+  git commit -m 'release X.Y.Z' pyspeckle/__init__.py CITATION.cff README.rst CHANGELOG.rst
   git push
 
-# Tag the checked commit. The PyPI workflow verifies the tag and version.
-  git tag <version>
-  git push origin <version>
+# 6. make sure that nothing is left uncommitted and that the tests pass on github
+  git status
+  open https://github.com/scottprahl/pyspeckle/actions
 
-# Publish the GitHub release for that tag. This starts PyPI, citation, and test
-# workflows. Tests also ran when the final commit was pushed to main. PyPI and
-# citation run independently; publishing does not wait for the test workflow.
-  open https://github.com/scottprahl/pyspeckle
-  open https://pypi.org/project/pyspeckle/
-  open https://pyspeckle2.readthedocs.io
+# 7. if today is not the date in CHANGELOG.rst, change the date there by hand and
+#    repeat steps 3 and 5
 
-# Deploy the JupyterLite build from the same release version.
+# 8. deploy the JupyterLite site that rcheck built
   make lite-deploy
 
-# Wait for the conda-forge feedstock update.
+# 9. create release tag on github, it must match __version__
+  git tag X.Y.Z
+  git push origin X.Y.Z
+
+# 10. publish the release and paste in the notes from CHANGELOG.rst
+#     this starts the upload to pypi, which stops if the tag, version,
+#     changelog, and citation do not agree
+  open "https://github.com/scottprahl/pyspeckle/releases/new?tag=X.Y.Z"
+
+# 11. verify success
+  open https://github.com/scottprahl/pyspeckle/actions
+  open https://pypi.org/project/pyspeckle/
+  open https://app.readthedocs.org/projects/pyspeckle2/builds/
+  open https://doi.org/10.5281/zenodo.8311677
+  open https://scottprahl.github.io/pyspeckle/
+
+# 12. wait for feedstock update, and check that its minimum python and
+#     dependencies match pyproject.toml
   open https://github.com/conda-forge/pyspeckle-feedstock

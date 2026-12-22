@@ -7,21 +7,17 @@ the complex Gaussian moment theorem behind D&K eq. (9): irradiance covariance
 is the squared magnitude of the field covariance, which by van Cittert-Zernike
 is the Fourier transform of the aperture.
 
-These tests run only locally.  The whole file is skipped on CI, where GitHub
-sets the `CI` variable.  Only the convergence-order test needs `physverify`.
+These tests run only locally, with `make physverify` or `make rcheck`.
 """
 
 # pylint: disable=protected-access
 
-import os
-
 import numpy as np
+import physverify
 import pytest
 import scipy.special
 
 import pyspeckle
-
-pytestmark = pytest.mark.skipif(bool(os.environ.get("CI")), reason="verification tests run only locally")
 
 
 def _disc_overlap(a):
@@ -86,7 +82,6 @@ def test_point_source_expansion_converges_at_taylor_order(direction, order):
     R - s.r + (r**2 - (s.r)**2)/(2R) + (s.r)(r**2 - (s.r)**2)/(2R**2) - ...
     The first dropped term is O(1/R**2), or -r**4/(8R**3) at normal incidence.
     """
-    physverify = pytest.importorskip("physverify")
     distances = np.array([1000, 2000, 4000, 8000, 16000])
     errors = []
     for distance in distances:

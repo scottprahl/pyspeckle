@@ -1,52 +1,26 @@
-"""
-This file is intended to be the target of a pytest run.
+"""Check that every notebook in docs runs without errors.
 
-It will recursively find all .ipynb files in the current directory, ignoring
-directories that start with . and any files matching patterns found in the file
-.testignore
+Notebooks that match a pattern in the optional file ``.testignore`` are skipped.
+This file is identical in every repo and comes from the repo-baseline skill.
 """
 
-import os.path
-import pathlib
+from pathlib import Path
+from typing import cast
 
+import nbclient
 import nbformat
 import pytest
-from nbconvert.preprocessors import ExecutePreprocessor
 
-# Default search path is the current directory
-searchpath = pathlib.Path("docs/")  # all notebooks are in here
-
-# Read patterns from .testignore file
-ignores = ""
-if os.path.exists(".testignore"):
-    # Context manager + encoding + meaningful name → fixes pylint W0621, W1514, R1732
-    with open(".testignore", "r", encoding="utf-8") as ignore_file:
-        ignores = [line.strip() for line in ignore_file if line.strip()]
-
-# Ignore hidden folders (startswith('.')) and files matching ignore patterns
-notebooks = [
-    notebook
-    for notebook in searchpath.glob("*.ipynb")
-    if not (
-        any(parent.startswith(".") for parent in notebook.parent.parts)
-        or any(notebook.match(pattern) for pattern in ignores)
-    )
-]
-
-notebooks.sort()
-ids = [str(n) for n in notebooks]
+ROOT = Path(__file__).resolve().parent.parent
+DOCS = ROOT / "docs"
+TESTIGNORE = ROOT / ".testignore"
+IGNORED = TESTIGNORE.read_text(encoding="utf-8").split("\n") if TESTIGNORE.is_file() else []
+PATTERNS = [line.strip() for line in IGNORED if line.strip()]
+NOTEBOOKS = [path for path in sorted(DOCS.glob("*.ipynb")) if not any(path.match(p) for p in PATTERNS)]
 
 
-@pytest.mark.parametrize("notebook", notebooks, ids=ids)
-def test_run_notebook(notebook):
-    """
-    Read and execute notebook.
-
-    The method here is directly from the nbconvert docs.
-    """
-    # Explicit encoding + descriptive name → fixes W1514 and W0621
-    with open(notebook, "r", encoding="utf-8") as nb_file:
-        nb = nbformat.read(nb_file, as_version=4)
-
-    ep = ExecutePreprocessor(timeout=600)
-    ep.preprocess(nb, {"metadata": {"path": notebook.parent}})
+@pytest.mark.parametrize("path", NOTEBOOKS, ids=lambda path: path.name)
+def test_notebook_runs(path):
+    """Execute a notebook from its own directory; any cell error fails the test."""
+    notebook = cast(nbformat.NotebookNode, nbformat.read(path, as_version=4))
+    nbclient.NotebookClient(notebook, timeout=600, resources={"metadata": {"path": DOCS}}).execute()
