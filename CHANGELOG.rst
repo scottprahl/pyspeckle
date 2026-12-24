@@ -1,7 +1,7 @@
 Changelog
 =========
 
-1.1.1 (unreleased)
+1.1.1 (2026-12-23)
 ------------------
 * restore the missing title in ``CITATION.cff``
 * write the changelog as valid GitHub Markdown, so that it can be pasted into a release, with dates as YYYY-MM-DD
@@ -14,6 +14,7 @@ Changelog
 * replace the notebook test with a simpler MIT-licensed one, and test the notebooks in parallel
 * ``make release-check`` also checks that the version is newer than every release
 * test on Linux for each push, and on Linux, macOS, and Windows before a release, with the same workflow files as other packages
+* read the image used in the notebooks from ``docs/images`` in ``make note-test``, so that a slow connection to GitHub cannot fail the tests
 
 1.1.0 (2026-12-13)
 ------------------
