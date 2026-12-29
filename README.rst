@@ -2,8 +2,8 @@
    :target: https://github.com/scottprahl/pyspeckle/actions/workflows/test.yaml
    :alt: Testing
 
-.. |coverage-badge| image:: https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/scottprahl/pyspeckle/badges/coverage.json
-   :target: https://github.com/scottprahl/pyspeckle/actions/workflows/test.yaml
+.. |coverage-badge| image:: https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/scottprahl/pyspeckle/main/.github/coverage.json
+   :target: https://github.com/scottprahl/pyspeckle/blob/main/.github/coverage.json
    :alt: Coverage
 
 .. |pypi-badge| image:: https://img.shields.io/pypi/v/pyspeckle?color=4c1
